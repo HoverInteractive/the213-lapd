@@ -113,6 +113,16 @@ blockquote b { font-size: 14px; }
 .answers dt { margin-top: 14px; font-size: 14px; font-weight: 600; color: var(--muted); }
 .answers dd { margin: 2px 0 0; max-width: 75ch; white-space: pre-line; overflow-wrap: anywhere; }
 
+/* Hiring Board */
+.app > h3, .app div > h3 { margin: 18px 0 8px; font-size: 17px; }
+.votes { list-style: none; margin: 0; padding: 0; }
+.votes li { padding: 8px 0; border-top: 1px solid var(--line); }
+.votes .tag { margin-left: 8px; }
+.votes p { margin: 4px 0 0; }
+.actions-label { align-self: center; font-weight: 600; }
+.app .actions-command .actions-label { font-weight: 500; color: var(--muted); }
+.sub { margin: 32px 0 14px; font-size: 20px; }
+
 /* buttons and forms */
 .btn { display: inline-block; padding: 12px 22px; border: 1px solid var(--navy); border-radius: 6px; background: var(--navy); color: #fff; font: 600 16px/1.3 var(--font); text-align: center; text-decoration: none; cursor: pointer; }
 .btn:hover { background: var(--navy-2); }

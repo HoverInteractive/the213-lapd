@@ -65,7 +65,7 @@
     if (button) button.disabled = true;
     try {
       S = await call("do", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
-      if (done) toast(done);
+      if (S.note || done) toast(S.note || done);
       draw();
       return true;
     } catch (e) {
@@ -196,9 +196,10 @@
     const unsigned = o ? o.records.filter((r) => r.kind === "discipline" && !r.ack) : [];
     const waiting = S.supervisor ? todo() : 0;
     return [
-      o ? person(o) : title(`Welcome, ${S.me.name}`, "You're here as Management."),
+      o ? person(o) : title(`Welcome, ${S.me.name}`, S.me.commissioner ? "You're here as Commissioner." : "You're here as Management."),
       unsigned.length > 0 && el("a", { class: "alert", href: "#file" }, `You have ${unsigned.length === 1 ? "a disciplinary record" : unsigned.length + " disciplinary records"} to read and sign.`),
       waiting > 0 && el("a", { class: "alert", href: "#supervisor" }, `${waiting} ${waiting === 1 ? "request is" : "requests are"} waiting in the supervisor panel.`),
+      S.hiring && myTurn().length > 0 && el("a", { class: "alert", href: "#hiring" }, `${myTurn().length} ${myTurn().length === 1 ? "application is" : "applications are"} waiting for you on the Hiring Board.`),
       box("Notices", S.notices.length ? S.notices.map((n) => el("article", { class: "notice" }, el("h3", {}, n.title), el("p", { class: "record-text" }, n.text), el("p", { class: "meta" }, `${time(n.at)} · ${n.by}`))) : none("No notices.")),
       !o && box("Link your officer", el("p", {}, "Play an LAPD officer yourself? Link them to see your own file here."), linkForm("Link officer")),
     ];
@@ -230,9 +231,9 @@
 
   function positions() {
     return [
-      title("Internal positions", "Only for LAPD officers. Pick one to read more and apply."),
+      title("Positions", "Pick one to read more and apply."),
       S.positions === null ? none("The positions couldn't be loaded. Try again in a few minutes.")
-        : S.positions.length ? el("ul", { class: "jobs" }, S.positions.map((p) => el("li", {}, el("a", { href: `#position/${p.id}` }, el("span", {}, el("b", {}, p.title), el("small", {}, p.unit)),
+        : S.positions.length ? el("ul", { class: "jobs" }, S.positions.map((p) => el("li", {}, el("a", { href: `#position/${p.id}` }, el("span", {}, el("b", {}, p.title), el("small", {}, p.unit)), p.internal && tag("Internal"),
           S.applications.some((a) => a.title === p.title && a.status === "pending") && tag("Applied", "wait"))))) : none("No open positions right now."),
       box("Your applications", S.applications.length ? el("ul", { class: "records" }, S.applications.map((a) => el("li", { class: "record" },
         el("div", { class: "record-head" }, el("b", {}, a.title), statusTag(a.status)), a.reason && el("p", { class: "record-text" }, a.reason), el("p", { class: "meta" }, `${a.id} · ${time(a.at)}`)))) : none("You haven't applied for anything yet.")),
@@ -279,13 +280,12 @@
   // ---------- supervisor panel ----------
 
   const nameOf = (cid) => S.roster.find((o) => o.cid === cid)?.name || "Unknown";
-  const pendingApps = () => (S.supervisor.applications || []).filter((a) => a.status === "pending").length;
-  const todo = () => S.supervisor.requests.length + S.supervisor.leave.length + pendingApps();
+  const todo = () => S.supervisor.requests.length + S.supervisor.leave.length;
 
   function supervisor(tab) {
     const V = S.supervisor;
     const tabs = [["requests", "Requests", V.requests.length + V.leave.length], ["officers", "Officers"], ["notices", "Notices"],
-      V.applications && ["applications", "Applications", pendingApps()], V.log && ["department", "Hiring"], V.log && ["log", "Activity log"]].filter(Boolean);
+      V.log && ["department", "Hiring"], V.log && ["log", "Activity log"]].filter(Boolean);
     const now = tabs.some((t) => t[0] === tab) ? tab : "requests";
     return [
       title("Supervisor panel", S.me.manager ? "You can manage every officer." : "You can manage officers who rank below you."),
@@ -310,13 +310,6 @@
       box("Posted", S.notices.length ? S.notices.map((n) => el("article", { class: "notice" }, el("h3", {}, n.title), el("p", { class: "record-text" }, n.text), el("p", { class: "meta" }, `${time(n.at)} · ${n.by}`),
         n.mine && small("Remove", (b) => confirm(`Remove "${n.title}"?`) && act({ action: "removeNotice", id: n.id }, "Notice removed.", b), "plain"))) : none("No notices.")),
     ],
-    applications: (V) => [V.applications.length ? el("div", {}, V.applications.map((a) => el("details", { class: "app", open: a.status === "pending" },
-      el("summary", {}, el("span", {}, el("b", {}, a.name), el("small", {}, `${a.title} · ${a.id} · ${time(a.at)}`)), statusTag(a.status)),
-      el("dl", { class: "answers" }, a.answers.map((x) => [el("dt", {}, x.q), el("dd", {}, x.a)])),
-      a.reason && el("p", { class: "muted" }, `Reason: ${a.reason}`),
-      a.status === "pending" && el("div", { class: "actions" },
-        small("Accept", (b) => confirm(`Accept ${a.name} for ${a.title}? The bot messages them.`) && act({ action: "decideApplication", key: a.key, accept: true }, "Application accepted.", b)),
-        small("Deny", () => ask(`Deny ${a.id}`, "Deny", (d, b) => act({ action: "decideApplication", key: a.key, accept: false, ...d }, "Application denied.", b), field("Reason (sent to the applicant)", area("reason", { maxlength: 1000 }))), "plain"))))) : none("No applications yet.")],
     department: (V) => [
       box("Hire someone", V.candidates.length ? form("Hire", (d, b) => {
         const c = V.candidates.find((x) => String(x.cid) === d.cid);
@@ -340,8 +333,10 @@
         small("Assignments", () => ask("Assignments", "Save", (d, b) => {
           const picked = [...document.querySelectorAll(".dialog input[name=a]:checked")].map((x) => x.value);
           return act({ action: "assign", cid: o.cid, value: picked }, "Assignments saved.", b);
-        }, V.assignments.map((g) => el("fieldset", {}, el("legend", {}, g.name), el("div", { class: "picks" }, g.list.map((a) => el("label", {}, el("input", { type: "checkbox", name: "a", value: a, checked: o.assignments.includes(a) }), a)))))), "plain"),
+        }, V.assignments.map((g) => el("fieldset", {}, el("legend", {}, g.name), el("div", { class: "picks" }, g.list.map((a) => el("label", {}, el("input", { type: "checkbox", name: "a", value: a, checked: o.assignments.includes(a), onclick: a === "Hiring Board" && !S.me.manager ? (e) => { e.preventDefault(); toast("Only Management can change the Hiring Board.", true); } : () => {} }), a)))))), "plain"),
         small("New ID card", (b) => confirm(`Issue a new ID card to ${o.name}? The old one stops working.`) && act({ action: "idCard", cid: o.cid }, "New card issued.", b), "plain"),
+        S.me.manager && !o.discord && small("Link Discord account", () => ask(`Link ${o.name}`, "Link", (d, b) => act({ action: "linkManually", cid: o.cid, ...d }, "Linked. They can log in now.", b),
+          field("Discord ID", input("discord", { inputmode: "numeric", pattern: "[0-9]{17,20}", maxlength: 20 }), "In Discord, turn on Developer Mode (Settings, Advanced). Then right-click the person and pick Copy User ID.")), "plain"),
         o.discord && small("Remove portal access", (b) => confirm(`Remove portal access for ${o.name}? They can ask for it again.`) && act({ action: "unlink", cid: o.cid }, "Access removed.", b), "plain")),
       S.me.command && el("div", { class: "actions actions-command" },
         small("Change rank", () => ask(`Rank of ${o.name}`, "Save", (d, b) => act({ action: "rank", cid: o.cid, ...d }, "Rank changed.", b),
@@ -367,6 +362,64 @@
     return [el("div", { class: "two" }, field("Type", type), date), days, field("Subject", input("title", { maxlength: 120 })), field("What happened?", area("text", { rows: 6, maxlength: 6000 }), "The officer reads this.")];
   }
 
+  // ---------- Hiring Board ----------
+
+  const RULES = {
+    officer: "Most votes decide. A tie goes to the chairperson.",
+    sergeant: "Most votes decide. A tie goes to a Commander or higher.",
+    command: "The board votes, and a Commander or higher always has to approve.",
+    high: "Only the Commissioner decides.",
+  };
+  const isMyTurn = (a) => (a.can.vote && !a.mine) || a.can.decide;
+  const myTurn = () => S.hiring.applications.filter(isMyTurn);
+
+  function stageTag(a) {
+    if (a.status !== "pending") return statusTag(a.status);
+    if (a.stage === "tie") return tag("Tie", "bad");
+    if (a.stage === "approval") return tag("Needs approval", "wait");
+    return tag(`${a.voted} of ${a.voters} voted`, "wait");
+  }
+
+  function applicationCard(a) {
+    const send = (data, done, b) => act({ key: a.key, ...data }, done, b);
+    const deny = (action, heading, label, name, word = "Deny") => small(word, () => ask(heading, word === "Nay" ? "Vote nay" : word, (d, b) => send({ action, accept: false, ...d }, "Saved.", b), field(label, area(name, { maxlength: name === "note" ? 2000 : 1000 }))), "plain");
+    return el("details", { class: "app", open: isMyTurn(a) },
+      el("summary", {}, el("span", {}, el("b", {}, a.name), el("small", {}, `${a.title} · ${a.rankLabel} · ${time(a.at)}`)), stageTag(a)),
+      el("p", { class: "muted" }, `${a.id} · Discord: ${a.discord} · ${a.officer ? "LAPD officer" : "From the website"}`),
+      a.status === "pending" && el("p", { class: "muted" }, RULES[a.group]),
+      el("dl", { class: "answers" }, a.answers.map((x) => [el("dt", {}, x.q), el("dd", {}, x.a)])),
+      a.votes?.length > 0 && el("div", {}, el("h3", {}, "Votes"), el("ul", { class: "votes" }, a.votes.map((v) => el("li", {}, el("b", {}, v.name), tag(v.accept ? "Yay" : "Nay", v.accept ? "ok" : "bad"), v.note && el("p", { class: "record-text" }, v.note))))),
+      a.outcome && el("p", { class: "muted" }, a.outcome + (a.reason ? `. Reason: ${a.reason}` : "")),
+      a.own && a.status === "pending" && el("p", { class: "muted" }, "This is your own application, so you can't vote on it."),
+      a.can.vote && el("div", { class: "actions" }, el("span", { class: "actions-label" }, a.mine ? `You voted ${a.mine.accept ? "yay" : "nay"}. Change it:` : "Your vote:"),
+        small("Yay", () => ask(`Yay for ${a.name}`, "Vote yay", (d, b) => send({ action: "vote", accept: true, ...d }, "Vote saved.", b), field("Why? (optional)", area("note", { required: false, maxlength: 2000 }), "Only the people who decide on applications see this."))),
+        deny("vote", `Nay for ${a.name}`, "Why? Only the people who decide on applications see this.", "note", "Nay")),
+      a.can.decide && el("div", { class: "actions" }, el("span", { class: "actions-label" }, a.stage === "tie" ? "Break the tie:" : "Your decision:"),
+        small(a.stage === "tie" ? "Yay" : "Approve", (b) => confirm(`Accept ${a.name} for ${a.title}? The bot messages them.`) && send({ action: "decide", accept: true }, "Accepted.", b)),
+        deny("decide", `${a.stage === "tie" ? "Nay for" : "Deny"} ${a.name}`, "Reason (sent to the applicant)", "reason", a.stage === "tie" ? "Nay" : "Deny")),
+      (a.can.close || a.can.override) && el("div", { class: "actions actions-command" },
+        a.can.close && small("Close the vote now", (b) => confirm(`Close the vote with ${a.voted} of ${a.voters} votes?`) && send({ action: "closeVote" }, "Vote closed.", b), "plain"),
+        a.can.override && [el("span", { class: "actions-label" }, "Without a vote:"),
+          small("Accept", (b) => confirm(`Accept ${a.name} for ${a.title} without a vote?`) && send({ action: "decide", accept: true }, "Accepted.", b), "plain"),
+          deny("decide", `Deny ${a.name} without a vote`, "Reason (sent to the applicant)", "reason")]));
+  }
+
+  function hiring() {
+    const H = S.hiring, open = H.applications.filter((a) => a.status === "pending"), done = H.applications.filter((a) => a.status !== "pending");
+    const others = S.roster.filter((o) => !H.board.some((m) => m.cid === o.cid));
+    return [
+      title("Hiring Board", H.chair ? "You're the chairperson. You vote on every application, and break ties for police officers." : H.member ? "Read each application and vote on it." : "You're not on the board, so you don't vote."),
+      open.length ? open.map(applicationCard) : box(null, none("No applications are waiting.")),
+      box("Members", H.board.length ? el("ul", { class: "records" }, H.board.map((m) => el("li", { class: "record" },
+        el("div", { class: "record-head" }, el("b", {}, m.name), m.chair && tag("Chairperson", "ok"), !m.access && tag("No portal access", "bad")),
+        S.me.manager && !m.chair && small("Make chairperson", (b) => act({ action: "chair", cid: m.cid }, `${m.name} is the chairperson now.`, b)),
+        S.me.manager && small("Take off the board", (b) => confirm(`Take ${m.name} off the Hiring Board?`) && act({ action: "board", cid: m.cid, on: false }, "Taken off the board.", b), "plain")))) : none("Nobody is on the board yet."),
+        S.me.manager && others.length > 0 && form("Add to the board", (d, b) => act({ action: "board", cid: Number(d.cid), on: true }, "Added to the board.", b),
+          el("h3", {}, "Add someone"), field("Officer", select("cid", others.map((o) => ({ value: o.cid, label: `${o.name}, ${o.rankLabel}` })))))),
+      done.length > 0 && el("h2", { class: "sub" }, "Decided"), done.map(applicationCard),
+    ];
+  }
+
   // ---------- drawing ----------
 
   function draw() {
@@ -376,10 +429,10 @@
 
     const [page, ...rest] = decodeURIComponent(location.hash.slice(1)).split("/");
     const arg = rest.join("/");
-    const PAGES = { home, positions, position, roster, ...(S.file ? { file, leave } : {}), ...(S.supervisor ? { supervisor, officer } : {}) };
+    const PAGES = { home, positions, position, roster, ...(S.file ? { file, leave } : {}), ...(S.hiring ? { hiring } : {}), ...(S.supervisor ? { supervisor, officer } : {}) };
     const now = Object.hasOwn(PAGES, page) ? page : "home";
     const active = { position: "positions", officer: "supervisor" }[now] || now;
-    const items = [["home", "Home"], S.file && ["file", "My file"], ["roster", "Roster"], ["positions", "Positions"], S.file && ["leave", "Leave"], S.supervisor && ["supervisor", "Supervisor panel", todo()]].filter(Boolean);
+    const items = [["home", "Home"], S.file && ["file", "My file"], ["roster", "Roster"], ["positions", "Positions"], S.file && ["leave", "Leave"], S.hiring && ["hiring", "Hiring Board", myTurn().length], S.supervisor && ["supervisor", "Supervisor panel", todo()]].filter(Boolean);
     side.replaceChildren(...items.map(([key, label, n]) => el("a", { href: `#${key}`, class: key === "supervisor" ? "side-sup" : null, "aria-current": key === active ? "page" : null }, label, n > 0 && el("i", {}, n))));
     side.hidden = false;
     main.replaceChildren(...PAGES[now](arg).flat().filter(Boolean));
