@@ -365,10 +365,10 @@
   // ---------- Hiring Board ----------
 
   const RULES = {
-    officer: "Most votes decide. A tie goes to the chairperson.",
-    sergeant: "Most votes decide. A tie goes to a Commander or higher.",
+    officer: "Decided as soon as more than half of the board agrees. A tie goes to the chairperson.",
+    sergeant: "The board votes, and a Commander or higher always has to approve.",
     command: "The board votes, and a Commander or higher always has to approve.",
-    high: "Only the Commissioner decides.",
+    high: "The board votes, and the Commissioner always has to approve.",
   };
   const isMyTurn = (a) => (a.can.vote && !a.mine) || a.can.decide;
   const myTurn = () => S.hiring.applications.filter(isMyTurn);
