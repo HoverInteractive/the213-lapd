@@ -143,6 +143,8 @@
     hired: (c) => `Joined as ${c.to}`,
     rank: (c) => `${c.from} to ${c.to}`,
     assign: (c) => `Assignments: ${c.to || "none"}`,
+    station: (c) => `Station: ${c.to || "none"}`,
+    rifle: (c) => (c.to === true ? "Rifle certificate given" : "Rifle certificate taken away"),
     status: (c) => (c.to === "suspended" ? "Suspended" : "Back on active status"),
     serial: (c) => `Serial number ${c.from} to ${c.to}`,
     badge: (c) => `Badge number ${c.from || "none"} to ${c.to || "none"}`,
@@ -152,7 +154,7 @@
   function person(o) {
     return el("div", { class: "person" }, photo(o.cid, o.name),
       el("div", {}, el("h1", {}, o.name), el("p", { class: "person-rank" }, o.rankLabel, " ", stateTag(o)),
-        facts([["Serial number", o.serial], ["Badge number", o.badge], ["Hired", o.hired], ["Assignments", o.assignments.join(", ")],
+        facts([["Serial number", o.serial], ["Badge number", o.badge], ["Hired", o.hired], ["Station", o.station], ["Assignments", o.assignments.join(", ")],
           o.manage && ["Discord", o.discord ? o.discord.name : "No portal access"], o.manage && ["Last in the city", o.lastPlayed || "Unknown"]])));
   }
 
@@ -172,9 +174,18 @@
         el("p", {}, "It stays in the file for supervisors, but no longer counts and the officer no longer sees it."), field("Reason", area("reason"))), "plain"));
   }
 
+  // Kept by the game: the kit room only gives a rifle to officers who have it.
+  function rifle(o) {
+    if (typeof o.rifle !== "boolean") return null;
+    return el("li", { class: "record" },
+      el("div", { class: "record-head" }, el("b", {}, "Rifle certificate"), tag(o.rifle ? "Certified" : "Not certified", o.rifle ? "ok" : "wait")),
+      el("p", { class: "record-text" }, o.rifle ? "Can get a rifle from the kit room." : "Can't get a rifle from the kit room. The Training Division gives this certificate."));
+  }
+
   function records(o, kind, heading, empty, own) {
     const list = o.records.filter((r) => r.kind === kind);
-    return box(heading, list.length ? el("ul", { class: "records" }, list.map((r) => recordItem(r, o, own))) : none(empty));
+    const cert = kind === "training" && rifle(o);
+    return box(heading, list.length || cert ? el("ul", { class: "records" }, cert, list.map((r) => recordItem(r, o, own))) : none(empty));
   }
 
   function fileSections(o, own) {
@@ -228,6 +239,21 @@
       el("thead", {}, el("tr", {}, ["Officer", "Rank", "Serial", "Badge", "Assignments", "Status"].map((h) => el("th", {}, h)))), body))];
   }
   const roster = () => [title("Roster", `${S.roster.length} ${S.roster.length === 1 ? "officer" : "officers"}`), ...rosterTable(S.roster, false)];
+
+  // Only for the Training Division
+  function training() {
+    const has = new Map(S.training.map((t) => [t.cid, t.rifle]));
+    const toggle = (o) => has.get(o.cid) ? small("Take away", (b) => confirm(`Take the rifle certificate from ${o.name}?`) && act({ action: "rifle", cid: o.cid, value: false }, "Certificate taken away.", b), "plain")
+      : small("Give certificate", (b) => act({ action: "rifle", cid: o.cid, value: true }, "Certificate given.", b));
+    return [
+      title("Rifle certificates", "Only officers with this certificate can get a rifle from the kit room."),
+      el("div", { class: "table-box" }, el("table", { class: "table" },
+        el("thead", {}, el("tr", {}, ["Officer", "Rank", "Serial", "Rifle", ""].map((h) => el("th", {}, h)))),
+        el("tbody", {}, S.roster.map((o) => el("tr", {},
+          el("td", { class: "cell-name" }, photo(o.cid), el("b", {}, o.name)), el("td", { "data-label": "Rank" }, o.rankLabel), el("td", { "data-label": "Serial" }, o.serial),
+          el("td", { "data-label": "Rifle" }, tag(has.get(o.cid) ? "Certified" : "Not certified", has.get(o.cid) ? "ok" : "wait")), el("td", {}, toggle(o))))))),
+    ];
+  }
 
   function positions() {
     return [
@@ -334,6 +360,8 @@
           const picked = [...document.querySelectorAll(".dialog input[name=a]:checked")].map((x) => x.value);
           return act({ action: "assign", cid: o.cid, value: picked }, "Assignments saved.", b);
         }, V.assignments.map((g) => el("fieldset", {}, el("legend", {}, g.name), el("div", { class: "picks" }, g.list.map((a) => el("label", {}, el("input", { type: "checkbox", name: "a", value: a, checked: o.assignments.includes(a), onclick: a === "Hiring Board" && !S.me.manager ? (e) => { e.preventDefault(); toast("Only Management can change the Hiring Board.", true); } : () => {} }), a)))))), "plain"),
+        V.stations?.length > 0 && small("Station", () => ask(`Station of ${o.name}`, "Save", (d, b) => act({ action: "station", cid: o.cid, ...d }, "Station saved.", b),
+          field("Station", select("value", [...(o.station ? [] : [{ value: "", label: "Pick a station" }]), ...V.stations.map((s) => ({ value: s.key, label: s.label + (s.label === o.station ? " (now)" : ""), selected: s.label === o.station }))]), "Their locker is only at this station.")), "plain"),
         small("New ID card", (b) => confirm(`Issue a new ID card to ${o.name}? The old one stops working.`) && act({ action: "idCard", cid: o.cid }, "New card issued.", b), "plain"),
         S.me.manager && !o.discord && small("Link Discord account", () => ask(`Link ${o.name}`, "Link", (d, b) => act({ action: "linkManually", cid: o.cid, ...d }, "Linked. They can log in now.", b),
           field("Discord ID", input("discord", { inputmode: "numeric", pattern: "[0-9]{17,20}", maxlength: 20 }), "In Discord, turn on Developer Mode (Settings, Advanced). Then right-click the person and pick Copy User ID.")), "plain"),
@@ -420,7 +448,7 @@
       title("Hiring Board", H.chair ? "You're the chairperson. You vote on every application, and break ties for police officers." : H.member ? "Read each application and vote on it." : "You're not on the board, so you don't vote."),
       open.length ? open.map(applicationCard) : box(null, none("No applications are waiting.")),
       box("Members", H.board.length ? el("ul", { class: "records" }, H.board.map((m) => el("li", { class: "record" },
-        el("div", { class: "record-head" }, el("b", {}, m.name), m.chair && tag("Chairperson", "ok"), !m.access && tag("No portal access", "bad")),
+        el("div", { class: "record-head" }, el("b", {}, [m.name, S.roster.find((o) => o.cid === m.cid)?.rankLabel].filter(Boolean).join(", ")), m.chair && tag("Chairperson", "ok"), !m.access && tag("No portal access", "bad")),
         S.me.manager && !m.chair && small("Make chairperson", (b) => act({ action: "chair", cid: m.cid }, `${m.name} is the chairperson now.`, b)),
         S.me.manager && small("Take off the board", (b) => confirm(`Take ${m.name} off the Hiring Board?`) && act({ action: "board", cid: m.cid, on: false }, "Taken off the board.", b), "plain")))) : none("Nobody is on the board yet."),
         S.me.manager && others.length > 0 && form("Add to the board", (d, b) => act({ action: "board", cid: Number(d.cid), on: true }, "Added to the board.", b),
@@ -438,10 +466,10 @@
 
     const [page, ...rest] = decodeURIComponent(location.hash.slice(1)).split("/");
     const arg = rest.join("/");
-    const PAGES = { home, positions, position, roster, ...(S.file ? { file, leave } : {}), ...(S.hiring ? { hiring } : {}), ...(S.supervisor ? { supervisor, officer } : {}) };
+    const PAGES = { home, positions, position, roster, ...(S.file ? { file, leave } : {}), ...(S.hiring ? { hiring } : {}), ...(S.training ? { training } : {}), ...(S.supervisor ? { supervisor, officer } : {}) };
     const now = Object.hasOwn(PAGES, page) ? page : "home";
     const active = { position: "positions", officer: "supervisor" }[now] || now;
-    const items = [["home", "Home"], S.file && ["file", "My file"], ["roster", "Roster"], ["positions", "Positions"], S.file && ["leave", "Leave"], S.hiring && ["hiring", "Hiring Board", myTurn().length], S.supervisor && ["supervisor", "Supervisor panel", todo()]].filter(Boolean);
+    const items = [["home", "Home"], S.file && ["file", "My file"], ["roster", "Roster"], ["positions", "Positions"], S.file && ["leave", "Leave"], S.hiring && ["hiring", "Hiring Board", myTurn().length], S.training && ["training", "Rifle certificates"], S.supervisor && ["supervisor", "Supervisor panel", todo()]].filter(Boolean);
     side.replaceChildren(...items.map(([key, label, n]) => el("a", { href: `#${key}`, class: key === "supervisor" ? "side-sup" : null, "aria-current": key === active ? "page" : null }, label, n > 0 && el("i", {}, n))));
     side.hidden = false;
     main.replaceChildren(...PAGES[now](arg).flat().filter(Boolean));
