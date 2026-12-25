@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Officer portal · LAPD · THE 213</title>
+  <meta name="description" content="For LAPD officers on THE 213. Log in with Discord.">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#0b2a45">
+  <link rel="icon" href="assets/img/favicon.png" type="image/png">
+  <link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/portal.css?v=1">
+</head>
+<body>
+  <!-- Everything behind the login comes from the Discord bot (la-rp-bot/src/portal.js). There is nothing private in this file or in portal.js. -->
+  <header class="top">
+    <a class="brand" href="./" aria-label="LAPD home">
+      <img src="assets/img/badge.webp" alt="" width="44" height="44">
+      <span><b>Officer portal</b><small>Los Angeles Police Department</small></span>
+    </a>
+    <div class="who" id="who"></div>
+  </header>
+  <div class="shell" id="shell">
+    <nav class="side" id="side" aria-label="Portal" hidden></nav>
+    <main class="main" id="main"><p class="muted" role="status">Loading…</p></main>
+  </div>
+  <div class="toast" id="toast" role="status" popover="manual"></div>
+  <footer class="foot">THE 213. A roleplay department on a FiveM server. Not affiliated with the real Los Angeles Police Department or the City of Los Angeles.</footer>
+  <script src="assets/js/portal.js?v=1"></script>
+</body>
+</html>
