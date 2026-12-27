@@ -120,6 +120,10 @@ blockquote b { font-size: 14px; }
 .votes li { padding: 8px 0; border-top: 1px solid var(--line); }
 .votes .tag { margin-left: 8px; }
 .votes p { margin: 4px 0 0; }
+.questions { margin: 0; padding-left: 22px; }
+.questions li { padding: 8px 0; overflow-wrap: anywhere; }
+.questions p { margin: 4px 0 0; }
+.questions .btn { margin-top: 8px; }
 .actions-label { align-self: center; font-weight: 600; }
 .app .actions-command .actions-label { font-weight: 500; color: var(--muted); }
 .sub { margin: 32px 0 14px; font-size: 20px; }
