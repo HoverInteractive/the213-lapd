@@ -394,9 +394,9 @@
 
   const RULES = {
     officer: "Decided as soon as more than half of the board agrees. A tie goes to the chairperson.",
-    sergeant: "The board votes, and a Commander or higher always makes the final decision.",
-    command: "The board votes, and a Commander or higher always makes the final decision.",
-    high: "The board votes, and the Commissioner always makes the final decision.",
+    sergeant: "The board votes, then it goes to a Commander or higher for the final review.",
+    command: "The board votes, then it goes to a Commander or higher for the final review.",
+    high: "The board votes, then it goes to the Commissioner for the final review.",
   };
   const isMyTurn = (a) => (a.can.vote && !a.mine) || a.can.decide;
   const myTurn = () => S.hiring.applications.filter(isMyTurn);
@@ -404,9 +404,8 @@
   function stageTag(a) {
     if (a.status !== "pending") return statusTag(a.status);
     if (a.stage === "tie") return tag("Tie", "bad");
-    if (a.stage === "commissioner") return tag("Needs the Commissioner", "wait");
-    if (a.stage === "review") return tag("Denial needs review", "bad");
-    if (a.stage === "approval") return tag("Needs approval", "wait");
+    if (a.stage === "commissioner") return tag("With the Commissioner", "wait");
+    if (a.stage === "approval" || a.stage === "review") return tag("Final review", "wait");
     return tag(`${a.voted} of ${a.voters} voted`, "wait");
   }
 
@@ -431,7 +430,7 @@
       ? () => ask(`Accept ${a.name}`, "Accept", (d, b) => send({ action: "decide", accept: true, ...d }, "Accepted.", b),
         el("p", {}, `Applied for ${a.title} (${a.rankLabel}).${extra}`),
         field("Accept as", select("rank", S.hiring.ranks.map((r) => ({ value: r.key, label: r.label + (r.key === a.asked ? " (applied for)" : ""), selected: r.key === a.rank }))),
-          S.me.commissioner ? "The bot messages them." : "Commander and higher also needs the Commissioner's approval. Otherwise the bot messages them right away."))
+          S.me.commissioner ? "The bot messages them." : "Commander and higher goes to the Commissioner for the final review. Otherwise the bot messages them right away."))
       : (b) => confirm(`Accept ${a.name} for ${a.title}? The bot messages them.`) && send({ action: "decide", accept: true }, "Accepted.", b), kind);
     const deny = (action, heading, label, name, word = "Deny") => small(word, () => ask(heading, word === "Nay" ? "Vote nay" : word, (d, b) => send({ action, accept: false, ...d }, "Saved.", b), field(label, area(name, { maxlength: name === "note" ? 2000 : 1000 }))), "plain");
     return el("details", { class: "app", open: isMyTurn(a) },
@@ -440,16 +439,16 @@
       a.status === "pending" && el("p", { class: "muted" }, RULES[a.group]),
       el("dl", { class: "answers" }, a.answers.map((x) => [el("dt", {}, x.q), el("dd", {}, x.a)])),
       a.votes?.length > 0 && el("div", {}, el("h3", {}, "Votes"), el("ul", { class: "votes" }, a.votes.map((v) => el("li", {}, el("b", {}, v.name), tag(v.accept ? "Yay" : "Nay", v.accept ? "ok" : "bad"), v.note && el("p", { class: "record-text" }, v.note))))),
-      a.proposal && el("p", { class: "alert" }, `${a.proposal.by} wants to accept them as ${a.proposal.rank}. That needs the Commissioner's approval.`),
+      a.proposal && el("p", { class: "alert" }, `${a.proposal.by} suggests ${a.proposal.rank}. It's with the Commissioner for the final review.`),
       a.outcome && el("p", { class: "muted" }, a.outcome + (a.reason ? `. Reason: ${a.reason}` : "")),
       questions(a, send),
-      a.stage === "review" && el("p", { class: "alert" }, `The board voted against this application. ${a.group === "high" ? "The Commissioner" : "A Commander or higher"} has to review that before anything is sent.`),
+      a.stage === "review" && el("p", { class: "muted" }, "The board voted nay. The applicant hears back after the final review."),
       a.own && a.status === "pending" && el("p", { class: "muted" }, "This is your own application, so you can't vote on it."),
       a.can.vote && el("div", { class: "actions" }, el("span", { class: "actions-label" }, a.mine ? `You voted ${a.mine.accept ? "yay" : "nay"}. Change it:` : "Your vote:"),
         small("Yay", () => ask(`Yay for ${a.name}`, "Vote yay", (d, b) => send({ action: "vote", accept: true, ...d }, "Vote saved.", b), field("Why? (optional)", area("note", { required: false, maxlength: 2000 }), "Only the people who decide on applications see this."))),
         deny("vote", `Nay for ${a.name}`, "Why? Only the people who decide on applications see this.", "note", "Nay")),
-      a.can.decide && el("div", { class: "actions" }, el("span", { class: "actions-label" }, a.stage === "tie" ? "Break the tie:" : "Your decision:"),
-        accept(a.stage === "tie" ? "Yay" : a.stage === "review" ? "Accept anyway" : "Approve"),
+      a.can.decide && el("div", { class: "actions" }, el("span", { class: "actions-label" }, a.stage === "tie" ? "Break the tie:" : "Final review:"),
+        accept(a.stage === "tie" ? "Yay" : "Accept"),
         deny("decide", `${a.stage === "tie" ? "Nay for" : "Deny"} ${a.name}`, "Reason (sent to the applicant)", "reason", a.stage === "tie" ? "Nay" : "Deny")),
       (a.can.close || a.can.override) && el("div", { class: "actions actions-command" },
         a.can.close && small("Close the vote now", (b) => confirm(`Close the vote with ${a.voted} of ${a.voters} votes?`) && send({ action: "closeVote" }, "Vote closed.", b), "plain"),
