@@ -92,10 +92,11 @@ blockquote b { font-size: 14px; }
 /* roster */
 .search { margin-bottom: 14px; }
 .search input { max-width: 460px; }
-.table-box { margin-bottom: 20px; background: #fff; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.table-box { margin-bottom: 20px; background: #fff; border: 1px solid var(--line); border-radius: 8px; overflow-x: auto; }
 .table { width: 100%; border-collapse: collapse; }
-.table th { padding: 12px 14px; background: #f5f8fa; font-size: 13px; font-weight: 600; text-align: left; color: var(--muted); }
-.table td { padding: 11px 14px; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.table th { padding: 12px 9px; background: #f5f8fa; font-size: 13px; font-weight: 600; text-align: left; color: var(--muted); }
+.table td { padding: 11px 9px; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.table th:first-child, .table td:first-child { padding-left: 14px; }
 .table .cell-name { white-space: nowrap; font-weight: 700; }
 .cell-name .photo { display: inline-block; margin-right: 12px; vertical-align: middle; }
 .cell-assign { font-size: 15px; color: var(--muted); }
@@ -193,7 +194,7 @@ legend { margin-bottom: 8px; padding: 0; font-weight: 700; }
   .table thead { display: none; }
   .table tr { padding: 14px 16px; border-top: 1px solid var(--line); }
   .table tr:first-child { border-top: 0; }
-  .table td { padding: 2px 0; border: 0; }
+  .table td, .table td:first-child { padding: 2px 0; border: 0; }
   .table .cell-name { margin-bottom: 6px; white-space: normal; }
   .table td[data-label]::before { content: attr(data-label) ": "; color: var(--muted); font-size: 14px; }
 }

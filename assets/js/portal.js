@@ -222,21 +222,21 @@
 
   function rosterTable(list, open) {
     const body = el("tbody");
-    const search = el("input", { type: "search", placeholder: "Search by name, serial, rank or assignment", "aria-label": "Search officers" });
+    const search = el("input", { type: "search", placeholder: "Search by name, serial, rank, station or assignment", "aria-label": "Search officers" });
     const fill = () => {
       const q = search.value.trim().toLowerCase();
-      const hits = list.filter((o) => [o.name, o.serial, o.badge, o.rankLabel, ...o.assignments].join(" ").toLowerCase().includes(q));
+      const hits = list.filter((o) => [o.name, o.serial, o.badge, o.rankLabel, o.station, ...o.assignments].join(" ").toLowerCase().includes(q));
       body.replaceChildren(...hits.map((o) => el("tr", {},
         el("td", { class: "cell-name" }, photo(o.cid), open ? el("a", { href: `#officer/${o.cid}` }, o.name) : el("b", {}, o.name)),
-        el("td", { "data-label": "Rank" }, o.rankLabel), el("td", { "data-label": "Serial" }, o.serial), el("td", { "data-label": "Badge" }, o.badge || "None"),
+        el("td", { "data-label": "Rank" }, o.rankLabel), el("td", { "data-label": "Serial" }, o.serial), el("td", { "data-label": "Badge" }, o.badge || "None"), el("td", { "data-label": "Station" }, o.station || "None"),
         el("td", { "data-label": "Assignments", class: "cell-assign" }, o.assignments.length > 3 ? el("span", { title: o.assignments.join(", ") }, `${o.assignments.slice(0, 3).join(", ")} and ${o.assignments.length - 3} more`) : o.assignments.join(", ") || "None"),
         el("td", { "data-label": "Status" }, stateTag(o)))));
-      if (!hits.length) body.append(el("tr", {}, el("td", { colspan: 6 }, "Nobody found.")));
+      if (!hits.length) body.append(el("tr", {}, el("td", { colspan: 7 }, "Nobody found.")));
     };
     search.addEventListener("input", fill);
     fill();
     return [el("div", { class: "search" }, search), el("div", { class: "table-box" }, el("table", { class: "table" },
-      el("thead", {}, el("tr", {}, ["Officer", "Rank", "Serial", "Badge", "Assignments", "Status"].map((h) => el("th", {}, h)))), body))];
+      el("thead", {}, el("tr", {}, ["Officer", "Rank", "Serial", "Badge", "Station", "Assignments", "Status"].map((h) => el("th", {}, h)))), body))];
   }
   const roster = () => [title("Roster", `${S.roster.length} ${S.roster.length === 1 ? "officer" : "officers"}`), ...rosterTable(S.roster, false)];
 
