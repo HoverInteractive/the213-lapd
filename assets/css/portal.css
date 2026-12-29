@@ -67,7 +67,11 @@ p { margin: 0 0 12px; }
 .news h3 { margin-bottom: 4px; font-size: 18px; line-height: 1.3; }
 .news h3 a { color: inherit; text-decoration: none; }
 .news h3 a:hover { text-decoration: underline; }
-.news .meta { margin: 8px 0 0; }
+.signed { display: flex; align-items: center; gap: 12px; margin-top: 14px; line-height: 1.35; }
+.signed .photo { width: 48px; height: 60px; }
+.signed div > * { display: block; }
+.signed small { font-size: 14px; color: var(--muted); }
+.notice .signed { margin-bottom: 12px; }
 .news .record-text { margin: 0; }
 .clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .progress { padding: 16px; }

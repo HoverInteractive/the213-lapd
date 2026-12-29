@@ -223,9 +223,11 @@
   const picture = (name) => el("img", { src: `assets/img/${name}.webp`, alt: "" });
   const tile = (href, img, name, sub) => el("a", { class: "tile", href }, picture(img), el("span", {}, el("b", {}, name), el("small", {}, sub)));
   const alertLink = (href, text) => el("a", { class: "alert", href }, text);
+  // Who posted it, with rank and station
+  const signed = (n) => el("div", { class: "signed" }, n.cid && photo(n.cid), el("div", {}, el("b", {}, n.by), n.rank && el("span", {}, [n.rank, n.station].filter(Boolean).join(" · ")), el("small", {}, time(n.at))));
   const noticePicture = (n) => picture(PICTURES[(Number(String(n.id).replace(/\D/g, "")) || 0) % PICTURES.length]);
   const noticeItem = (n, short) => el("article", { class: "news" }, noticePicture(n), el("div", {},
-    el("h3", {}, short ? el("a", { href: "#notices" }, n.title) : n.title), el("p", { class: "record-text" + (short ? " clamp" : "") }, n.text), el("p", { class: "meta" }, `${time(n.at)} · ${n.by}`)));
+    el("h3", {}, short ? el("a", { href: "#notices" }, n.title) : n.title), el("p", { class: "record-text" + (short ? " clamp" : "") }, n.text), signed(n)));
   const noticeList = (list, short) => el("div", { class: "panel" }, list.length ? list.map((n) => noticeItem(n, short)) : none("No notices."));
   const notices = () => [title("Notices"), noticeList(S.notices)];
 
@@ -498,7 +500,7 @@
     officers: (V) => (V.officers.length ? officerTable(V.officers.slice().sort((a, b) => b.level - a.level)) : [none("There are no officers who rank below you.")]),
     notices: () => [cols(
       box("Post a notice", form("Post notice", (d, b) => act({ action: "addNotice", ...d }, "Notice posted.", b), field("Title", input("title", { maxlength: 120 })), field("Text", area("text", { rows: 6, maxlength: 6000 })))),
-      box("Posted", S.notices.length ? S.notices.map((n) => el("article", { class: "notice" }, el("h3", {}, n.title), el("p", { class: "record-text" }, n.text), el("p", { class: "meta" }, `${time(n.at)} · ${n.by}`),
+      box("Posted", S.notices.length ? S.notices.map((n) => el("article", { class: "notice" }, el("h3", {}, n.title), el("p", { class: "record-text" }, n.text), signed(n),
         n.mine && small("Remove", (b) => confirm(`Remove "${n.title}"?`) && act({ action: "removeNotice", id: n.id }, "Notice removed.", b), "plain"))) : none("No notices.")), "cols-even")],
     department: (V) => [cols(
       box("Hire someone", V.candidates.length ? form("Hire", (d, b) => {
