@@ -127,15 +127,16 @@
   // ---------- before you're in ----------
 
   const loginUrl = `${API}/login?to=portal`;
+  const loginLink = (text, kind) => el("a", { class: kind, href: loginUrl, onclick: () => { if (location.hash) sessionStorage.setItem("portal-page", location.hash); } }, text); // so a link from Discord still opens the right page
   function gate() {
     side.hidden = true;
     const failed = new URLSearchParams(location.search).get("login");
     const card = (heading, ...kids) => main.replaceChildren(el("section", { class: "gate" }, el("h1", {}, heading), ...kids));
-    const other = () => el("p", { class: "gate-other" }, `Logged in as ${S.me.discord}. `, el("a", { href: loginUrl }, "Use another account"));
+    const other = () => el("p", { class: "gate-other" }, `Logged in as ${S.me.discord}. `, loginLink("Use another account"));
 
     if (S.step === "login") {
       return card("Officer login", el("p", {}, failed ? "The Discord login didn't work. Try again." : "Your file, documents, the roster, internal positions and leave. For LAPD officers only."),
-        el("a", { class: "btn btn-discord", href: loginUrl }, "Log in with Discord"));
+        loginLink("Log in with Discord", "btn btn-discord"));
     }
     if (S.step === "refused") return card("No access", el("p", {}, `${S.reason} The portal is only for LAPD officers.`), other());
     if (S.step === "waiting") {
@@ -525,8 +526,11 @@
           const picked = [...document.querySelectorAll(".dialog input[name=a]:checked")].map((x) => x.value);
           return act({ action: "assign", cid: o.cid, value: picked }, "Assignments saved.", b);
         }, V.assignments.map((g) => el("fieldset", {}, el("legend", {}, g.name), el("div", { class: "picks" }, g.list.map((a) => el("label", {}, el("input", { type: "checkbox", name: "a", value: a, checked: o.assignments.includes(a), onclick: a === "Hiring Board" && !S.me.manager ? (e) => { e.preventDefault(); toast("Only Management can change the Hiring Board.", true); } : () => {} }), a)))))), "plain"),
-        V.stations?.length > 0 && small("Station", () => ask(`Station of ${o.name}`, "Save", (d, b) => act({ action: "station", cid: o.cid, ...d }, "Station saved.", b),
-          field("Station", select("value", [...(o.station ? [] : [{ value: "", label: "Pick a station" }]), ...V.stations.map((s) => ({ value: s.key, label: s.label + (s.label === o.station ? " (now)" : ""), selected: s.label === o.station }))]), "Their locker is only at this station.")), "plain"),
+        V.stations?.length > 0 && small("Station", () => ask(`Station of ${o.name}`, "Save", (d, b) => {
+          const more = [...document.querySelectorAll(".dialog input[name=more]:checked")].map((x) => x.value);
+          return act({ action: "station", cid: o.cid, value: d.value, more }, "Station saved.", b);
+        }, field("Main station", select("value", [...(o.stationKey ? [] : [{ value: "", label: "Pick a station" }]), ...V.stations.map((x) => ({ value: x.key, label: x.label, selected: x.key === o.stationKey }))]), "Their locker is only at this station."),
+          el("fieldset", {}, el("legend", {}, "Also in charge of"), el("div", { class: "picks" }, V.stations.map((x) => el("label", {}, el("input", { type: "checkbox", name: "more", value: x.key, checked: o.moreStations.includes(x.key) }), x.label))))), "plain"),
         small("New ID card", (b) => confirm(`Issue a new ID card to ${o.name}? The old one stops working.`) && act({ action: "idCard", cid: o.cid }, "New card issued.", b), "plain"),
         S.me.manager && !o.discord && small("Link Discord account", () => ask(`Link ${o.name}`, "Link", (d, b) => act({ action: "linkManually", cid: o.cid, ...d }, "Linked. They can log in now.", b),
           field("Discord ID", input("discord", { inputmode: "numeric", pattern: "[0-9]{17,20}", maxlength: 20 }), "In Discord, turn on Developer Mode (Settings, Advanced). Then right-click the person and pick Copy User ID.")), "plain"),
@@ -571,13 +575,13 @@
     if (a.stage === "tie") return tag("Tie", "bad");
     if (a.stage === "commissioner") return tag("With the Commissioner", "wait");
     if (a.stage === "approval" || a.stage === "review") return tag("Final review", "wait");
-    return tag(`${a.voted} of ${a.voters} voted`, "wait");
+    return a.mine ? tag("You voted") : tag("Voting", "wait");
   }
 
   // One list of questions per application. The chairperson sends it, once; the applicant answers in a DM from the bot.
   function questions(a, send) {
     if (!a.questions.length && !a.canAdd) return null;
-    return el("div", {}, el("h3", {}, "Questions for the applicant"),
+    return box("Questions for the applicant",
       a.questions.length > 0 && el("ol", { class: "questions" }, a.questions.map((x) => el("li", {}, el("b", {}, x.q), x.by && el("small", {}, x.by),
         x.a ? el("p", { class: "record-text" }, x.a) : a.sent && el("p", { class: "muted" }, "No answer yet."),
         x.drop && small("Remove", (b) => send({ action: "dropQuestion", id: x.id }, "Question removed.", b), "plain")))),
@@ -588,7 +592,8 @@
         a.canSend && small("Close the list and send", (b) => confirm(`Send ${a.questions.length === 1 ? "this question" : `these ${a.questions.length} questions`} to ${a.name}? This can only be done once, so nobody can add questions after this.`) && send({ action: "sendQuestions" }, "Questions sent.", b))));
   }
 
-  function applicationCard(a) {
+  // One application on a page of its own: the answers on the left, deciding on the right.
+  function applicationPage(a) {
     const send = (data, done, b) => act({ key: a.key, ...data }, done, b);
     // Commanders and higher pick the rank; the chairperson just says yes.
     const accept = (word, kind, extra = "") => small(word, a.can.rank
@@ -598,44 +603,100 @@
           S.me.commissioner ? "The bot messages them." : "Commander and higher goes to the Commissioner for the final review. Otherwise the bot messages them right away."))
       : (b) => confirm(`Accept ${a.name} for ${a.title}? The bot messages them.`) && send({ action: "decide", accept: true }, "Accepted.", b), kind);
     const deny = (action, heading, label, name, word = "Deny") => small(word, () => ask(heading, word === "Nay" ? "Vote nay" : word, (d, b) => send({ action, accept: false, ...d }, "Saved.", b), field(label, area(name, { maxlength: name === "note" ? 2000 : 1000 }))), "plain");
-    return el("details", { class: "app", open: isMyTurn(a) },
-      el("summary", {}, el("span", {}, el("b", {}, a.name), el("small", {}, `${a.title} · ${a.rankLabel} · ${time(a.at)}`)), stageTag(a)),
-      el("p", { class: "muted" }, `${a.id} · Discord: ${a.discord} · ${a.officer ? "LAPD officer" : "From the website"}`),
-      a.status === "pending" && el("p", { class: "muted" }, RULES[a.group]),
-      el("dl", { class: "answers" }, a.answers.map((x) => [el("dt", {}, x.q), el("dd", {}, x.a)])),
-      a.votes?.length > 0 && el("div", {}, el("h3", {}, "Votes"), el("ul", { class: "votes" }, a.votes.map((v) => el("li", {}, el("b", {}, v.name), tag(v.accept ? "Yay" : "Nay", v.accept ? "ok" : "bad"), v.note && el("p", { class: "record-text" }, v.note))))),
-      a.proposal && el("p", { class: "alert" }, `${a.proposal.by} suggests ${a.proposal.rank}. It's with the Commissioner for the final review.`),
-      a.outcome && el("p", { class: "muted" }, a.outcome + (a.reason ? `. Reason: ${a.reason}` : "")),
-      questions(a, send),
-      a.stage === "review" && el("p", { class: "muted" }, "The board voted nay. The applicant hears back after the final review."),
+    const list = shown(a.status === "pending"), at = list.findIndex((x) => x.at < a.at);
+    const newer = list.filter((x) => x.at > a.at).at(-1), older = at < 0 ? null : list[at];
+    const go = (x, label) => (x ? el("a", { class: "btn btn-small btn-plain", href: `#hiring/${x.id}` }, label) : el("span", { class: "btn btn-small btn-plain is-off" }, label));
+    const buttons = [
       a.own && a.status === "pending" && el("p", { class: "muted" }, "This is your own application, so you can't vote on it."),
-      a.can.vote && el("div", { class: "actions" }, el("span", { class: "actions-label" }, a.mine ? `You voted ${a.mine.accept ? "yay" : "nay"}. Change it:` : "Your vote:"),
+      a.can.vote && [a.mine && el("p", {}, "You voted ", el("b", {}, a.mine.accept ? "yay" : "nay"), ". You can still change it."), el("div", { class: "actions" },
         small("Yay", () => ask(`Yay for ${a.name}`, "Vote yay", (d, b) => send({ action: "vote", accept: true, ...d }, "Vote saved.", b), field("Why? (optional)", area("note", { required: false, maxlength: 2000 }), "Only the people who decide on applications see this."))),
-        deny("vote", `Nay for ${a.name}`, "Why? Only the people who decide on applications see this.", "note", "Nay")),
-      a.can.decide && el("div", { class: "actions" }, el("span", { class: "actions-label" }, a.stage === "tie" ? "Break the tie:" : "Final review:"),
-        accept(a.stage === "tie" ? "Yay" : "Accept"),
+        deny("vote", `Nay for ${a.name}`, "Why? Only the people who decide on applications see this.", "note", "Nay"))],
+      a.can.decide && el("div", { class: "actions" }, accept(a.stage === "tie" ? "Yay" : "Accept"),
         deny("decide", `${a.stage === "tie" ? "Nay for" : "Deny"} ${a.name}`, "Reason (sent to the applicant)", "reason", a.stage === "tie" ? "Nay" : "Deny")),
-      (a.can.close || a.can.override) && el("div", { class: "actions actions-command" },
-        a.can.close && small("Close the vote now", (b) => confirm(`Close the vote with ${a.voted} of ${a.voters} votes?`) && send({ action: "closeVote" }, "Vote closed.", b), "plain"),
-        a.can.override && [el("span", { class: "actions-label" }, "Without a vote:"),
-          accept("Accept", "plain", " This skips the vote."),
-          deny("decide", `Deny ${a.name} without a vote`, "Reason (sent to the applicant)", "reason")]));
+      a.can.close && el("div", { class: "actions actions-command" }, small("Close the vote now", (b) => confirm(`Close the vote with ${a.voted} of ${a.voters} votes?`) && send({ action: "closeVote" }, "Vote closed.", b), "plain")),
+      a.can.override && el("div", { class: "actions actions-command" }, el("span", { class: "actions-label" }, "Without a vote:"), accept("Accept", "plain", " This skips the vote."),
+        deny("decide", `Deny ${a.name} without a vote`, "Reason (sent to the applicant)", "reason")),
+    ].flat().filter(Boolean);
+    return [
+      el("div", { class: "list-head" }, el("a", { href: `#hiring/${a.status === "pending" ? "open" : "decided"}` }, "All applications"), el("div", { class: "actions" }, go(newer, "Previous"), go(older, "Next"))),
+      el("div", { class: "box app-head" }, el("div", { class: "title" }, el("div", {}, el("h1", {}, a.name), el("p", {}, a.title)), turnTag(a)),
+        facts([["Discord", discordOf(a)], ["Rank", a.rankLabel], ["Applied", time(a.at)], ["Applied as", a.officer ? "LAPD officer" : "From the website"], ["Application", a.id]])),
+      cols(box("Answers", el("dl", { class: "answers" }, a.answers.map((x) => [el("dt", {}, x.q), el("dd", {}, x.a)]))), [
+        a.status !== "pending" ? box("Decision", el("p", {}, a.outcome || STATUS[a.status]), a.reason && el("p", { class: "record-text" }, el("b", {}, "Reason: "), a.reason))
+          : box(a.can.decide ? (a.stage === "tie" ? "Break the tie" : "Final review") : a.can.vote ? "Your vote" : "Decision",
+            a.proposal && el("p", { class: "alert" }, `${a.proposal.by} suggests ${a.proposal.rank}. It's with the Commissioner for the final review.`),
+            a.stage === "review" && el("p", {}, "The board voted nay. The applicant hears back after the final review."),
+            buttons, el("p", { class: "muted rule" }, RULES[a.group])),
+        (a.votes?.length > 0 || a.status === "pending") && box(a.status === "pending" ? `Votes (${a.voted} of ${a.voters})` : "Votes", a.votes?.length > 0
+          ? el("ul", { class: "votes" }, a.votes.map((v) => el("li", {}, el("b", {}, v.name), tag(v.accept ? "Yay" : "Nay", v.accept ? "ok" : "bad"), v.note && el("p", { class: "record-text" }, v.note))))
+          : none(a.voted === 0 ? "Nobody voted yet." : a.own ? "You can't see the votes on your own application." : "You see the votes after you voted.")),
+        questions(a, send),
+      ]),
+    ];
   }
 
-  function hiring() {
-    const H = S.hiring, open = H.applications.filter((a) => a.status === "pending"), done = H.applications.filter((a) => a.status !== "pending");
-    const others = S.roster.filter((o) => !H.board.some((m) => m.cid === o.cid));
+  // The list: one row per application. What someone searched and picked stays when they come back from an application.
+  const pick = { text: "", status: "", title: "" };
+  const discordOf = (a) => [a.display !== a.discord && a.display, a.discord].filter(Boolean).join(" · ");
+  const turnTag = (a) => (isMyTurn(a) ? tag(a.can.decide ? (a.stage === "tie" ? "Break the tie" : "Your final review") : "Your vote", "bad") : stageTag(a));
+  const STAGES = [["mine", "Waiting for me", isMyTurn], ["voting", "Vote is open", (a) => a.stage === "voting"], ["review", "Final review or tie", (a) => a.stage && a.stage !== "voting"], ["asked", "Questions sent", (a) => !!a.sent]];
+  const RESULTS = [["accepted", "Accepted", (a) => a.status === "accepted"], ["denied", "Denied", (a) => a.status === "denied"]];
+
+  function shown(open) {
+    const q = pick.text.trim().toLowerCase(), test = (open ? STAGES : RESULTS).find((x) => x[0] === pick.status)?.[2];
+    return S.hiring.applications.filter((a) => (a.status === "pending") === open && (!test || test(a)) && (!pick.title || a.title === pick.title)
+      && [a.name, a.discord, a.display, a.id, a.title, a.rankLabel].join(" ").toLowerCase().includes(q)).sort((a, b) => b.at - a.at);
+  }
+
+  function applicationList(open) {
+    const all = S.hiring.applications.filter((a) => (a.status === "pending") === open);
+    const list = el("div"), count = el("p", { class: "muted", role: "status" });
+    const titles = [...new Set(all.map((a) => a.title))].sort();
+    if (!titles.includes(pick.title)) pick.title = "";
+    if (!(open ? STAGES : RESULTS).some((x) => x[0] === pick.status)) pick.status = "";
+    const search = el("input", { type: "search", placeholder: "Search by name, Discord or number", "aria-label": "Search applications", value: pick.text });
+    const choose = (key, label, options) => el("select", { "aria-label": label, onchange: (e) => { pick[key] = e.target.value; fill(); } }, el("option", { value: "" }, label), options.map(([v, l]) => el("option", { value: v, selected: v === pick[key] }, l)));
+    const clear = el("button", { class: "text", type: "button", onclick: () => { Object.assign(pick, { text: "", status: "", title: "" }); draw(); } }, "Clear");
+    const fill = () => {
+      pick.text = search.value;
+      const hits = shown(open);
+      clear.hidden = !pick.text && !pick.status && !pick.title;
+      count.textContent = hits.length === all.length ? "" : `${hits.length} of ${all.length} applications`;
+      list.replaceChildren(hits.length ? el("div", { class: "table-box" }, el("table", { class: "table table-apps" },
+        el("thead", {}, el("tr", {}, ["Applicant", "Discord", "Position", "Applied", open ? "Votes" : "", "Status"].filter(Boolean).map((h) => el("th", {}, h)))),
+        el("tbody", {}, hits.map((a) => el("tr", { onclick: (e) => { if (!e.target.closest("a") && !String(getSelection())) location.hash = `#hiring/${a.id}`; } },
+          el("td", { class: "cell-name" }, el("a", { href: `#hiring/${a.id}` }, a.name), el("small", {}, a.id)),
+          el("td", { "data-label": "Discord" }, el("span", {}, a.display || a.discord), a.display && a.display !== a.discord && el("small", {}, a.discord)),
+          el("td", { "data-label": "Position" }, a.title), el("td", { "data-label": "Applied" }, time(a.at)),
+          open && el("td", { "data-label": "Votes" }, `${a.voted} of ${a.voters}`), el("td", { "data-label": "Status" }, turnTag(a))))))) : el("div", { class: "panel" }, none(all.length ? "Nothing found." : open ? "No applications are waiting." : "Nothing decided yet.")));
+    };
+    search.addEventListener("input", fill);
+    fill();
+    return [el("div", { class: "filters" }, search, choose("status", open ? "Every stage" : "Every decision", open ? STAGES : RESULTS), choose("title", "Every position", titles.map((t) => [t, t])), clear), count, list];
+  }
+
+  function members() {
+    const H = S.hiring, others = S.roster.filter((o) => !H.board.some((m) => m.cid === o.cid));
+    return [cols(box("Members", H.board.length ? el("ul", { class: "records" }, H.board.map((m) => el("li", { class: "record" },
+      el("div", { class: "record-head" }, el("b", {}, [m.name, S.roster.find((o) => o.cid === m.cid)?.rankLabel].filter(Boolean).join(", ")), m.chair && tag("Chairperson", "ok"), !m.access && tag("No portal access", "bad")),
+      S.me.manager && !m.chair && small("Make chairperson", (b) => act({ action: "chair", cid: m.cid }, `${m.name} is the chairperson now.`, b)),
+      S.me.manager && small("Take off the board", (b) => confirm(`Take ${m.name} off the Hiring Board?`) && act({ action: "board", cid: m.cid, on: false }, "Taken off the board.", b), "plain")))) : none("Nobody is on the board yet.")),
+    S.me.manager && others.length > 0 && box("Add someone", form("Add to the board", (d, b) => act({ action: "board", cid: Number(d.cid), on: true }, "Added to the board.", b),
+      field("Officer", select("cid", others.map((o) => ({ value: o.cid, label: `${o.name}, ${o.rankLabel}` })))))), "cols-even")];
+  }
+
+  function hiring(tab) {
+    const H = S.hiring, open = H.applications.filter((a) => a.status === "pending").length;
+    if (/^APP-/i.test(tab)) {
+      const a = H.applications.find((x) => x.id === tab.toUpperCase());
+      return a ? applicationPage(a) : [title("Not found", "This application isn't on the Hiring Board."), el("a", { href: "#hiring" }, "All applications")];
+    }
+    const TABS = [["open", "Open", () => applicationList(true), open], ["decided", "Decided", () => applicationList(false)], ["members", "Members", members]];
+    const now = TABS.find((t) => t[0] === tab) || TABS[0];
     return [
-      title("Hiring Board", H.chair ? "You're the chairperson. You vote on every application, and break ties for police officers." : H.member ? "Read each application and vote on it." : "You're not on the board, so you don't vote."),
-      cols([
-        open.length ? open.map(applicationCard) : box(null, none("No applications are waiting.")),
-        done.length > 0 && el("h2", { class: "sub" }, "Decided"), done.map(applicationCard),
-      ], box("Members", H.board.length ? el("ul", { class: "records" }, H.board.map((m) => el("li", { class: "record" },
-        el("div", { class: "record-head" }, el("b", {}, [m.name, S.roster.find((o) => o.cid === m.cid)?.rankLabel].filter(Boolean).join(", ")), m.chair && tag("Chairperson", "ok"), !m.access && tag("No portal access", "bad")),
-        S.me.manager && !m.chair && small("Make chairperson", (b) => act({ action: "chair", cid: m.cid }, `${m.name} is the chairperson now.`, b)),
-        S.me.manager && small("Take off the board", (b) => confirm(`Take ${m.name} off the Hiring Board?`) && act({ action: "board", cid: m.cid, on: false }, "Taken off the board.", b), "plain")))) : none("Nobody is on the board yet."),
-        S.me.manager && others.length > 0 && form("Add to the board", (d, b) => act({ action: "board", cid: Number(d.cid), on: true }, "Added to the board.", b),
-          el("h3", {}, "Add someone"), field("Officer", select("cid", others.map((o) => ({ value: o.cid, label: `${o.name}, ${o.rankLabel}` }))))))),
+      title("Hiring Board", H.chair ? "You're the chairperson. You vote on every application, and break ties for police officers." : H.member ? "Open an application to read it and vote." : "You're not on the board, so you don't vote."),
+      el("div", { class: "tabs" }, TABS.map(([key, label, , n]) => el("a", { href: `#hiring/${key}`, "aria-current": key === now[0] ? "page" : null }, label, n > 0 && el("i", {}, n)))),
+      ...now[2](),
     ];
   }
 
@@ -663,6 +724,11 @@
   (async () => {
     try {
       S = await call("state");
+      const page = sessionStorage.getItem("portal-page");
+      if (S.step === "in" && page) {
+        sessionStorage.removeItem("portal-page");
+        if (!location.hash) history.replaceState(null, "", page);
+      }
       draw();
     } catch (e) {
       main.replaceChildren(el("section", { class: "gate" }, el("h1", {}, "Not available"), el("p", {}, e.message)));

@@ -202,17 +202,23 @@ blockquote b { font-size: 14px; }
 .tabs a:hover { color: var(--navy); }
 .tabs a[aria-current] { border-color: var(--red); color: var(--navy); }
 
-.app { margin-bottom: 12px; background: #fff; border: 1px solid var(--line); }
-.app summary { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 16px 24px; cursor: pointer; list-style: none; }
-.app summary::-webkit-details-marker { display: none; }
-.app > :not(summary) { margin: 0 24px 18px; }
-.answers dt { margin-top: 14px; font-size: 14px; font-weight: 600; color: var(--muted); }
+.answers dt { margin-top: 20px; font-size: 15px; font-weight: 600; color: var(--muted); }
 .answers dd { margin: 2px 0 0; max-width: 75ch; white-space: pre-line; overflow-wrap: anywhere; }
 
-.app small { display: block; font-size: 14px; color: var(--muted); }
-
 /* Hiring Board */
-.app > h3, .app div > h3 { margin: 18px 0 8px; font-size: 17px; }
+.filters { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) auto; gap: 8px; align-items: center; margin-bottom: 14px; }
+.filters .text { padding: 0 8px; }
+.table-apps tbody tr { cursor: pointer; }
+.table-apps tbody tr:hover { background: #f5f8fa; }
+.table-apps small { display: block; font-size: 14px; font-weight: 400; color: var(--muted); }
+.table-apps th:first-child, .table-apps td:first-child { padding-left: 18px; }
+.app-head .title { margin-bottom: 18px; }
+.app-head .facts { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+.app-head .facts div:nth-child(5) { grid-column: auto; }
+.answers { margin: 0; }
+.answers dt:first-child { margin-top: 0; }
+.rule { margin: 14px 0 0; font-size: 15px; }
+.is-off { opacity: .4; pointer-events: none; }
 .votes { list-style: none; margin: 0; padding: 0; }
 .votes li { padding: 8px 0; border-top: 1px solid var(--line); }
 .votes .tag { margin-left: 8px; }
@@ -222,8 +228,7 @@ blockquote b { font-size: 14px; }
 .questions p { margin: 4px 0 0; }
 .questions .btn { margin-top: 8px; }
 .actions-label { align-self: center; font-weight: 600; }
-.app .actions-command .actions-label { font-weight: 500; color: var(--muted); }
-.sub { margin: 32px 0 14px; font-size: 20px; }
+.actions-command .actions-label { font-weight: 500; color: var(--muted); }
 
 /* buttons and forms */
 .btn { display: inline-block; padding: 12px 22px; border: 1px solid var(--navy); background: var(--navy); color: #fff; font: 600 16px/1.3 var(--font); text-align: center; text-decoration: none; cursor: pointer; }
@@ -299,6 +304,11 @@ legend { margin-bottom: 8px; padding: 0; font-weight: 700; }
   .news { grid-template-columns: minmax(0, 1fr); }
   .news img { width: 100%; height: 160px; }
   .people, .openings { grid-template-columns: minmax(0, 1fr); }
+  .filters { grid-template-columns: 1fr 1fr; }
+  .app-head .facts { grid-template-columns: 1fr 1fr; }
+  .filters input { grid-column: 1 / -1; }
+  .filters .text { padding: 6px 0; }
+  .table-apps td[data-label=Discord] small { display: inline; margin-left: 6px; }
   .table-list td:first-child { width: auto; }
   .link { white-space: nowrap; }
   .facts { grid-template-columns: 1fr 1fr; }
