@@ -28,7 +28,8 @@
   const statusTag = (s) => tag(STATUS[s] || s, { approved: "ok", accepted: "ok", denied: "bad", pending: "wait" }[s]);
   const stateTag = (o) => (o.status === "suspended" ? tag("Suspended", "bad") : o.onLeave ? tag("On leave", "wait") : tag("Active", "ok"));
   const none = (text) => el("p", { class: "muted none" }, text);
-  const title = (text, sub) => el("div", { class: "title" }, el("h1", {}, text), sub && el("p", {}, sub));
+  const title = (text, sub, extra) => el("div", { class: "title" }, el("div", {}, el("h1", {}, text), sub && el("p", {}, sub)), extra);
+  const cols = (left, right, kind) => el("div", { class: "cols" + (kind ? " " + kind : "") }, el("div", {}, left), el("div", {}, right));
   const box = (heading, ...kids) => el("section", { class: "box" }, heading && el("h2", {}, heading), ...kids);
   const facts = (pairs) => el("dl", { class: "facts" }, pairs.filter(Boolean).map(([k, v]) => el("div", {}, el("dt", {}, k), el("dd", {}, v || "None"))));
   const photo = (cid, name) => {
@@ -37,6 +38,21 @@
     img.addEventListener("error", () => img.remove());
     return frame;
   };
+
+  // The little drawings on the tiles
+  const ICONS = {
+    leave: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4", hiring: "M9 12l2.5 2.5L16 9M4 4h16v16H4z", training: "M12 15a5 5 0 1 0 0-10 5 5 0 0 0 0 10ZM9 14l-1.500 7 4.500-2.500 4.500 2.500L15 14",
+    supervisor: "M12 3l2.700 5.700 6.300.8-4.600 4.300 1.200 6.200L12 17l-5.600 3 1.200-6.200L3 9.500l6.300-.8z", requests: "M4 13h4l2 3h4l2-3h4M4 13v6h16v-6M4 13l3-8h10l3 8", officers: "M9 11a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7ZM2.500 20c0-3.500 3-5.500 6.500-5.500s6.500 2 6.500 5.500M16 4.300a3.500 3.500 0 0 1 0 6.400M18 15c2.200.8 3.500 2.500 3.500 5",
+    notices: "M4 10v4h3l7 4V6l-7 4zM17.500 9a4 4 0 0 1 0 6", department: "M12 5v14M5 12h14", log: "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"
+  };
+  const svg = (box, path, fill) => {
+    const NS = "http://www.w3.org/2000/svg", e = document.createElementNS(NS, "svg"), d = document.createElementNS(NS, "path");
+    for (const [k, v] of Object.entries({ viewBox: `0 0 ${box} ${box}`, "aria-hidden": "true", ...(fill ? { fill: "currentColor" } : { fill: "none", stroke: "currentColor", "stroke-width": "1.7", "stroke-linejoin": "round", "stroke-linecap": "round" }) })) e.setAttribute(k, v);
+    d.setAttribute("d", path);
+    e.append(d);
+    return e;
+  };
+  const quick = (href, icon, label, n, now) => el("a", { href, "aria-current": now ? "page" : null }, svg(24, ICONS[icon]), label, n > 0 && el("i", {}, n));
 
   let toastTimer;
   function toast(text, bad) {
@@ -60,11 +76,12 @@
     return out;
   }
 
-  // Sends something to the bot and shows the new state. true = it worked.
+  // Sends something to the bot and shows the new state. true = it worked. A form with a file goes to upload.
   async function act(data, done, button) {
     if (button) button.disabled = true;
     try {
-      S = await call("do", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+      S = data instanceof FormData ? await call("upload", { method: "POST", body: data })
+        : await call("do", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
       if (S.note || done) toast(S.note || done);
       draw();
       return true;
@@ -112,13 +129,12 @@
   const loginUrl = `${API}/login?to=portal`;
   function gate() {
     side.hidden = true;
-    $("shell").classList.add("is-gate");
     const failed = new URLSearchParams(location.search).get("login");
     const card = (heading, ...kids) => main.replaceChildren(el("section", { class: "gate" }, el("h1", {}, heading), ...kids));
     const other = () => el("p", { class: "gate-other" }, `Logged in as ${S.me.discord}. `, el("a", { href: loginUrl }, "Use another account"));
 
     if (S.step === "login") {
-      return card("Officer login", el("p", {}, failed ? "The Discord login didn't work. Try again." : "Your file, the roster, internal positions and leave. For LAPD officers only."),
+      return card("Officer login", el("p", {}, failed ? "The Discord login didn't work. Try again." : "Your file, documents, the roster, internal positions and leave. For LAPD officers only."),
         el("a", { class: "btn btn-discord", href: loginUrl }, "Log in with Discord"));
     }
     if (S.step === "refused") return card("No access", el("p", {}, `${S.reason} The portal is only for LAPD officers.`), other());
@@ -189,45 +205,182 @@
   }
 
   function fileSections(o, own) {
-    return [
+    return cols([
       records(o, "discipline", "Disciplinary record", "Nothing on file.", own),
-      records(o, "commendation", "Commendations", "None yet."),
-      records(o, "training", "Training and certifications", "None on file."),
       o.manage && records(o, "note", "Supervisor notes", "No notes. The officer never sees these."),
+      records(o, "training", "Training and certifications", "None on file."),
+      records(o, "commendation", "Commendations", "None yet."),
+    ], [
       box("Career", o.career.length ? el("ul", { class: "career" }, o.career.map((c) =>
         el("li", {}, el("time", {}, time(c.at)), el("span", {}, (CAREER[c.what] || (() => c.what))(c)), el("small", {}, c.by)))) : none("Nothing yet.")),
       o.manage && box("Leave", o.leave.length ? leaveList(o.leave) : none("No leave.")),
+    ]);
+  }
+
+  // ---------- home ----------
+
+  const PICTURES = ["traffic-stop", "traffic-motor", "officers-detective", "neighborhood", "officers-cruiser"];
+  const picture = (name) => el("img", { src: `assets/img/${name}.webp`, alt: "" });
+  const tile = (href, img, name, sub) => el("a", { class: "tile", href }, picture(img), el("span", {}, el("b", {}, name), el("small", {}, sub)));
+  const alertLink = (href, text) => el("a", { class: "alert", href }, text);
+  const noticePicture = (n) => picture(PICTURES[(Number(String(n.id).replace(/\D/g, "")) || 0) % PICTURES.length]);
+  const noticeItem = (n, short) => el("article", { class: "news" }, noticePicture(n), el("div", {},
+    el("h3", {}, short ? el("a", { href: "#notices" }, n.title) : n.title), el("p", { class: "record-text" + (short ? " clamp" : "") }, n.text), el("p", { class: "meta" }, `${time(n.at)} · ${n.by}`)));
+  const noticeList = (list, short) => el("div", { class: "panel" }, list.length ? list.map((n) => noticeItem(n, short)) : none("No notices."));
+  const notices = () => [title("Notices"), noticeList(S.notices)];
+
+  function home() {
+    const o = S.file, D = S.documents;
+    const unsigned = o ? o.records.filter((r) => r.kind === "discipline" && !r.ack) : [];
+    const waiting = toApprove().length;
+    const fresh = D.files.filter((d) => d.status === "ok").slice(0, 4);
+    const done = D.needed?.filter((n) => n.done).length;
+    return [el("div", { class: "home" },
+      !o && title(`Welcome, ${S.me.name}`, S.me.commissioner ? "You're here as Commissioner." : "You're here as Management."),
+      unsigned.length > 0 && alertLink("#file", `You have ${unsigned.length === 1 ? "a disciplinary record" : unsigned.length + " disciplinary records"} to read and sign.`),
+      waiting > 0 && alertLink("#documents/waiting", `${waiting} ${waiting === 1 ? "document is" : "documents are"} waiting for your approval.`),
+      el("div", { class: "hero" },
+        tile("#documents", "academy-class", "Documents", "SOPs and training material for every officer."),
+        o ? tile("#file", "officers-cruiser", "My file", "Rank, records and certificates") : tile("#supervisor/officers", "officers-cruiser", "Officers", "Files of everyone in the department"),
+        tile("#roster", "officers-helicopter", "Roster", "Who's who in the department"),
+        tile("#positions", "officers-detective", "Positions", "Open jobs inside the LAPD"),
+        tile("#notices", "traffic-motor", "Notices", "News from the command staff")),
+      (o || S.hiring || S.training || S.supervisor) && el("div", { class: "quick" },
+        o && quick("#leave", "leave", "Leave"), S.hiring && quick("#hiring", "hiring", "Hiring Board", myTurn().length),
+        S.training && quick("#training", "training", "Rifle certificates"), S.supervisor && quick("#supervisor", "supervisor", "Supervisor panel", todo())),
+      cols([
+        el("div", { class: "sec" }, el("h2", {}, "Notices"), S.notices.length > 3 && el("a", { href: "#notices" }, "See all")), noticeList(S.notices.slice(0, 3), true),
+      ], [
+        el("div", { class: "sec" }, el("h2", {}, "New documents"), el("a", { href: "#documents" }, "See all")),
+        el("div", { class: "panel" }, fresh.length ? fresh.map((d) => el("button", { class: "mini", type: "button", onclick: () => details(d) }, icon(d), el("span", {}, el("b", {}, d.title), el("small", { class: "meta" }, time(d.at))))) : none("No documents yet.")),
+        D.needed && el("div", { class: "panel progress" }, el("b", {}, `${done} of ${D.needed.length} documents done`), el("div", { class: "bar" }, el("div", { style: `width:${(done / D.needed.length) * 100}%` })), el("a", { href: "#documents/list" }, "See the document list")),
+        !o && el("div", { style: "margin-top:16px" }, box("Link your officer", el("p", {}, "Play an LAPD officer yourself? Link them to see your own file here."), linkForm("Link officer"))),
+      ]))];
+  }
+
+  // ---------- documents ----------
+
+  const toApprove = () => (S.documents.approve ? S.documents.files.filter((d) => d.status === "wait") : []);
+  const folderName = (key) => S.documents.folders.find((f) => f.key === key)?.name || "Supervisors only";
+  const icon = (d) => el("span", { class: `ft ft-${d.ext}` }, { docx: "DOC", pptx: "PPT" }[d.ext] || "PDF");
+  const openLink = (d, kind) => el("a", { class: "btn" + (kind || ""), href: `${API}/portal/document?id=${d.id}`, target: "_blank", rel: "noopener" }, d.ext === "pdf" ? "Open" : "Download");
+  let folder = null, find = "";
+
+  // The window at the side with everything about one document
+  function details(d) {
+    const D = S.documents, w = el("dialog", { class: "pane" }), close = () => w.close();
+    w.append(el("h2", {}, d.title), d.about ? el("p", {}, d.about) : "",
+      el("dl", {}, [["Folder", folderName(d.folder)], ["Version", d.version], ["Changed", time(d.at)], ["Written by", d.by], ["Approved by", d.ok || "Not yet"]].map(([k, v]) => [el("dt", {}, k), el("dd", {}, v)]).flat()),
+      el("div", { class: "actions" }, openLink(d, " btn-small"),
+        d.status === "ok" && D.write && small("Upload new version", () => { close(); uploadForm(d.key); }, "plain"),
+        d.status === "ok" && D.approve && small("Remove", async (b) => { if (confirm(`Remove "${d.title}" from the library?`) && await act({ action: "removeDocument", id: d.id }, "Removed from the library.", b)) close(); }, "bad"),
+        small("Close", close, "plain")));
+    w.addEventListener("close", () => w.remove());
+    document.body.append(w);
+    w.showModal();
+  }
+
+  function uploadForm(key) {
+    const D = S.documents;
+    const own = D.files.filter((d) => d.status === "ok" && !D.needed.some((n) => n.key === d.key));
+    const options = D.folders.map((f) => {
+      const list = [...D.needed, ...own].filter((n) => n.folder === f.key);
+      return list.length > 0 && el("optgroup", { label: f.name }, list.map((n) => el("option", { value: n.key, selected: n.key === key }, n.title)));
+    });
+    const which = el("select", { name: "document", required: true }, el("option", { value: "" }, "Pick one"), options, el("option", { value: "other" }, "Something else"));
+    const name = field("Name of the document", input("name", { maxlength: 80 })), where = field("Folder", select("folder", D.folders.map((f) => ({ value: f.key, label: f.name }))));
+    const sync = () => { name.hidden = where.hidden = which.value !== "other"; name.querySelector("input").required = !name.hidden; };
+    which.addEventListener("change", sync);
+    sync();
+    ask("Upload document", "Send for approval", async (d, b) => {
+      if (d.file.size > 20 * 1024 * 1024) { toast("That file is too big. 20 MB is the most.", true); return false; }
+      const f = new FormData();
+      for (const [k, v] of Object.entries(d)) f.append(k, v);
+      b.textContent = "Uploading…";
+      const ok = await act(f, "Sent. The bot messages you when it's approved or sent back.", b);
+      b.textContent = "Send for approval";
+      if (ok) location.hash = D.approve ? "#documents/waiting" : "#documents/mine";
+      return ok;
+    }, field("Which document?", which), name, where,
+      field("File", el("input", { type: "file", name: "file", required: true, accept: ".pdf,.docx,.pptx" }), "PDF, Word or PowerPoint, 20 MB at most"),
+      field("Note for the person who approves it (optional)", area("note", { required: false, rows: 3, maxlength: 1000 })));
+  }
+
+  function documents(tab) {
+    const D = S.documents, n = toApprove().length;
+    const tabs = [["library", "Library"], D.write && ["list", "Document list"], D.write && !D.approve && ["mine", "My uploads"], D.approve && ["waiting", "Waiting for approval", n]].filter(Boolean);
+    const now = tabs.some((t) => t[0] === tab) ? tab : "library";
+    return [
+      title("Documents", null, D.write && el("button", { class: "btn", type: "button", onclick: () => uploadForm() }, "Upload document")),
+      tabs.length > 1 && el("div", { class: "tabs" }, tabs.map(([key, label, c]) => el("a", { href: `#documents/${key}`, "aria-current": key === now ? "page" : null }, label, c > 0 && el("i", {}, c)))),
+      ...DOCS[now](D),
     ];
   }
+
+  const DOCS = {
+    library(D) {
+      const files = D.files.filter((d) => d.status === "ok").sort((a, b) => a.title.localeCompare(b.title));
+      if (!D.folders.some((f) => f.key === folder)) folder = null;
+      const list = el("div"), folders = el("div", { class: "folders" }), heading = el("h2");
+      const search = el("input", { type: "search", placeholder: "Search documents", "aria-label": "Search documents", value: find });
+      const pick = (key) => { folder = key; fill(); };
+      const fill = () => {
+        find = search.value;
+        const hits = files.filter((d) => (folder === null || d.folder === folder) && d.title.toLowerCase().includes(find.trim().toLowerCase()));
+        folders.replaceChildren(...D.folders.map((f) => el("button", { type: "button", "aria-pressed": String(folder === f.key), onclick: () => pick(folder === f.key ? null : f.key) },
+          svg(32, "M3 7a2 2 0 0 1 2-2h7l3 3h12a2 2 0 0 1 2 2v15a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z", true), el("span", {}, el("b", {}, f.name), el("small", {}, files.filter((d) => d.folder === f.key).length || "Empty")))));
+        heading.replaceChildren(folder === null ? "All documents" : folderName(folder), folder === null ? "" : el("button", { class: "text", type: "button", onclick: () => pick(null) }, "Show all"));
+        list.replaceChildren(hits.length ? el("div", { class: "table-box" }, el("table", { class: "table" }, el("thead", {}, el("tr", {}, ["Name", "Folder", "Version", "Changed", "Written by"].map((h) => el("th", {}, h)))),
+          el("tbody", {}, hits.map((d) => el("tr", {}, el("td", {}, el("div", { class: "doc" }, icon(d), el("button", { class: "text", type: "button", onclick: () => details(d) }, d.title))),
+            el("td", { "data-label": "Folder" }, folderName(d.folder)), el("td", { "data-label": "Version" }, d.version), el("td", { "data-label": "Changed" }, time(d.at)), el("td", { "data-label": "Written by" }, d.by)))))) : el("div", { class: "panel" }, none(files.length ? "Nothing found." : "No documents yet.")));
+      };
+      search.addEventListener("input", fill);
+      fill();
+      return [folders, el("div", { class: "list-head" }, heading, el("div", { class: "search" }, search)), list];
+    },
+    list: (D) => [
+      el("p", { class: "muted" }, "Everything the department needs on paper. Start with the ones marked \"Write first\"."),
+      ...D.folders.map((f) => {
+        const list = D.needed.filter((n) => n.folder === f.key);
+        return list.length > 0 && [el("h2", { class: "group" }, f.name), el("div", { class: "table-box" }, el("table", { class: "table table-list" }, el("thead", {}, el("tr", {}, ["Document", "Written by", "Status", ""].map((h) => el("th", {}, h)))),
+          el("tbody", {}, list.map((n) => el("tr", {}, el("td", {}, el("b", {}, n.title), " ", n.first && !n.done && !n.waiting && tag("Write first", "bad"), el("div", { class: "muted" }, n.about)), el("td", { "data-label": "Written by" }, n.who),
+            el("td", { "data-label": "Status" }, n.waiting ? tag("Waiting for approval", "wait") : n.back ? tag("Sent back", "bad") : n.done ? tag("Done", "ok") : tag("To write")),
+            el("td", {}, !n.waiting && small(n.done ? "New version" : "Upload", () => uploadForm(n.key), "plain")))))))];
+      }).flat(),
+    ],
+    mine(D) {
+      const list = D.files.filter((d) => d.mine && d.status !== "ok");
+      return [el("div", { class: "panel" }, list.length ? list.map((d) => el("div", { class: "doc-row" },
+        el("div", { class: "doc" }, icon(d), el("div", {}, el("b", {}, d.title), el("p", { class: "meta" }, `Version ${d.version}, uploaded ${time(d.at)}`)), d.status === "wait" ? tag("Waiting for approval", "wait") : tag("Sent back", "bad")),
+        d.why && el("p", { class: "record-text" }, el("b", {}, "What has to change: "), d.why),
+        el("div", { class: "actions" }, openLink(d, " btn-small btn-plain"), small("Upload again", () => uploadForm(d.key)))))
+        : none("Nothing here. Approved documents are in the library."))];
+    },
+    waiting(D) {
+      const list = toApprove().sort((a, b) => a.at - b.at);
+      return [el("div", { class: "panel" }, list.length ? list.map((d) => el("div", { class: "doc-row" },
+        el("div", { class: "doc" }, icon(d), el("div", {}, el("b", {}, d.title), el("p", { class: "meta" }, D.files.some((x) => x.key === d.key && x.status === "ok") ? `Version ${d.version}. The one in the library stays there until you approve this.` : "New document"))),
+        d.note && el("p", { class: "record-text" }, d.note), el("p", { class: "meta" }, `${folderName(d.folder)} · ${d.by} · ${time(d.at)}`),
+        el("div", { class: "actions" }, openLink(d, " btn-small btn-plain"), small("Approve", (b) => confirm(`Approve "${d.title}"? Everyone who can see that folder can read it then.`) && act({ action: "approveDocument", id: d.id }, "Approved. It's in the library now.", b)),
+          small("Send back", () => ask(`Send back: ${d.title}`, "Send back", (x, b) => act({ action: "returnDocument", id: d.id, ...x }, "Sent back.", b), field("What has to change?", area("why", { maxlength: 1000 }), "The writer reads this.")), "plain"))))
+        : none("Nothing is waiting for you."))];
+    },
+  };
 
   // ---------- pages ----------
 
-  function home() {
-    const o = S.file;
-    const unsigned = o ? o.records.filter((r) => r.kind === "discipline" && !r.ack) : [];
-    const waiting = S.supervisor ? todo() : 0;
-    return [
-      o ? person(o) : title(`Welcome, ${S.me.name}`, S.me.commissioner ? "You're here as Commissioner." : "You're here as Management."),
-      unsigned.length > 0 && el("a", { class: "alert", href: "#file" }, `You have ${unsigned.length === 1 ? "a disciplinary record" : unsigned.length + " disciplinary records"} to read and sign.`),
-      waiting > 0 && el("a", { class: "alert", href: "#supervisor" }, `${waiting} ${waiting === 1 ? "request is" : "requests are"} waiting in the supervisor panel.`),
-      S.hiring && myTurn().length > 0 && el("a", { class: "alert", href: "#hiring" }, `${myTurn().length} ${myTurn().length === 1 ? "application is" : "applications are"} waiting for you on the Hiring Board.`),
-      box("Notices", S.notices.length ? S.notices.map((n) => el("article", { class: "notice" }, el("h3", {}, n.title), el("p", { class: "record-text" }, n.text), el("p", { class: "meta" }, `${time(n.at)} · ${n.by}`))) : none("No notices.")),
-      !o && box("Link your officer", el("p", {}, "Play an LAPD officer yourself? Link them to see your own file here."), linkForm("Link officer")),
-    ];
-  }
-
   function file() {
-    return [person(S.file), ...fileSections(S.file, true)];
+    return [person(S.file), fileSections(S.file, true)];
   }
 
-  function rosterTable(list, open) {
+  function officerTable(list) {
     const body = el("tbody");
     const search = el("input", { type: "search", placeholder: "Search by name, serial, rank, station or assignment", "aria-label": "Search officers" });
     const fill = () => {
       const q = search.value.trim().toLowerCase();
       const hits = list.filter((o) => [o.name, o.serial, o.badge, o.rankLabel, o.station, ...o.assignments].join(" ").toLowerCase().includes(q));
       body.replaceChildren(...hits.map((o) => el("tr", {},
-        el("td", { class: "cell-name" }, photo(o.cid), open ? el("a", { href: `#officer/${o.cid}` }, o.name) : el("b", {}, o.name)),
+        el("td", { class: "cell-name" }, photo(o.cid), el("a", { href: `#officer/${o.cid}` }, o.name)),
         el("td", { "data-label": "Rank" }, o.rankLabel), el("td", { "data-label": "Serial" }, o.serial), el("td", { "data-label": "Badge" }, o.badge || "None"), el("td", { "data-label": "Station" }, o.station || "None"),
         el("td", { "data-label": "Assignments", class: "cell-assign" }, o.assignments.length > 3 ? el("span", { title: o.assignments.join(", ") }, `${o.assignments.slice(0, 3).join(", ")} and ${o.assignments.length - 3} more`) : o.assignments.join(", ") || "None"),
         el("td", { "data-label": "Status" }, stateTag(o)))));
@@ -235,10 +388,21 @@
     };
     search.addEventListener("input", fill);
     fill();
-    return [el("div", { class: "search" }, search), el("div", { class: "table-box" }, el("table", { class: "table" },
+    return [el("div", { class: "list-head" }, el("h2", {}, "Officers"), el("div", { class: "search" }, search)), el("div", { class: "table-box" }, el("table", { class: "table" },
       el("thead", {}, el("tr", {}, ["Officer", "Rank", "Serial", "Badge", "Station", "Assignments", "Status"].map((h) => el("th", {}, h)))), body))];
   }
-  const roster = () => [title("Roster", `${S.roster.length} ${S.roster.length === 1 ? "officer" : "officers"}`), ...rosterTable(S.roster, false)];
+  function roster() {
+    const list = el("ul", { class: "people" }), search = el("input", { type: "search", placeholder: "Search by name, rank, station...", "aria-label": "Search officers" });
+    const fill = () => {
+      const q = search.value.trim().toLowerCase();
+      const hits = S.roster.filter((o) => [o.name, o.serial, o.badge, o.rankLabel, o.station, ...o.assignments].join(" ").toLowerCase().includes(q));
+      list.replaceChildren(...hits.map((o) => el("li", {}, photo(o.cid), el("div", {}, el("b", {}, o.name), el("p", {}, o.rankLabel), el("p", { class: "meta" }, `Serial ${o.serial} · Badge ${o.badge || "none"}`),
+        el("p", { class: "meta", title: o.assignments.join(", ") }, [o.station, ...o.assignments.slice(0, 3)].filter(Boolean).join(" · ") + (o.assignments.length > 3 ? ` and ${o.assignments.length - 3} more` : "")), stateTag(o)))), ...(hits.length ? [] : [el("li", {}, "Nobody found.")]));
+    };
+    search.addEventListener("input", fill);
+    fill();
+    return [title("Roster", `${S.roster.length} ${S.roster.length === 1 ? "officer" : "officers"}`, el("div", { class: "search" }, search)), list];
+  }
 
   // Only for the Training Division
   function training() {
@@ -259,8 +423,10 @@
     return [
       title("Positions", "Pick one to read more and apply."),
       S.positions === null ? none("The positions couldn't be loaded. Try again in a few minutes.")
-        : S.positions.length ? el("ul", { class: "jobs" }, S.positions.map((p) => el("li", {}, el("a", { href: `#position/${p.id}` }, el("span", {}, el("b", {}, p.title), el("small", {}, p.unit)), p.internal && tag("Internal"),
-          S.applications.some((a) => a.title === p.title && a.status === "pending") && tag("Applied", "wait"))))) : none("No open positions right now."),
+        : S.positions.length ? el("ul", { class: "openings" }, S.positions.map((p) => {
+          const applied = S.applications.some((a) => a.title === p.title && a.status === "pending");
+          return el("li", {}, el("a", { href: `#position/${p.id}` }, el("b", {}, p.title), el("small", {}, p.unit), el("p", { class: "clamp" }, p.description), (p.internal || applied) && el("span", {}, p.internal && tag("Internal"), applied && tag("Applied", "wait"))));
+        })) : none("No open positions right now."),
       box("Your applications", S.applications.length ? el("ul", { class: "records" }, S.applications.map((a) => el("li", { class: "record" },
         el("div", { class: "record-head" }, el("b", {}, a.title), statusTag(a.status)), a.as && el("p", {}, `Accepted as ${a.as}`), a.reason && el("p", { class: "record-text" }, a.reason), el("p", { class: "meta" }, `${a.id} · ${time(a.at)}`)))) : none("You haven't applied for anything yet.")),
     ];
@@ -273,8 +439,8 @@
     return [
       el("a", { class: "back", href: "#positions" }, "All positions"),
       title(p.title, p.unit),
-      box("The job", el("p", { class: "record-text" }, p.description), p.requirements?.length > 0 && [el("h3", {}, "Requirements"), el("ul", { class: "ticks" }, p.requirements.map((r) => el("li", {}, r)))]),
-      box("Apply", !S.file ? none("Link your officer first.") : pending ? none("Your application is waiting for review. You'll hear back on Discord.")
+      cols(box("The job", el("p", { class: "record-text" }, p.description), p.requirements?.length > 0 && [el("h3", {}, "Requirements"), el("ul", { class: "ticks" }, p.requirements.map((r) => el("li", {}, r)))]),
+        box("Apply", !S.file ? none("Link your officer first.") : pending ? none("Your application is waiting for review. You'll hear back on Discord.")
         : form("Send application", async (d, b) => { if (await act({ action: "apply", position: p.id, ...d, rules: !!d.rules }, "Application sent. You'll hear back on Discord.", b)) location.hash = "#positions"; },
           el("p", { class: "muted" }, `You apply as ${S.file.name}, serial number ${S.file.serial}.`),
           field("When are you usually online?", input("availability")),
@@ -284,7 +450,7 @@
           field("What are you good at, and what do you still need to work on?", area("strengths")),
           field("You and another officer disagree about how to handle something. What do you do?", area("conflict")),
           field("Have you ever been disciplined in the department? If so, what for?", area("discipline", { rows: 2 })),
-          el("label", { class: "check" }, el("input", { type: "checkbox", name: "rules", required: true }), el("span", {}, "I've read and will follow the ", el("a", { href: "https://the213.org/rules.html", target: "_blank", rel: "noopener" }, "server rules"), ".")))),
+          el("label", { class: "check" }, el("input", { type: "checkbox", name: "rules", required: true }), el("span", {}, "I've read and will follow the ", el("a", { href: "https://the213.org/rules.html", target: "_blank", rel: "noopener" }, "server rules"), ".")))), "cols-even"),
     ];
   }
 
@@ -296,10 +462,10 @@
   function leave() {
     return [
       title("Leave", "Going to be away for a while? Ask for leave so nobody wonders where you are."),
-      box("Ask for leave", form("Send request", (d, b) => act({ action: "leave", ...d }, "Request sent.", b),
+      cols(box("Ask for leave", form("Send request", (d, b) => act({ action: "leave", ...d }, "Request sent.", b),
         el("div", { class: "two" }, field("First day", input("from", { type: "date", min: todayIso() })), field("Last day", input("to", { type: "date", min: todayIso() }))),
         field("Reason", area("reason", { rows: 3, maxlength: 1000 })))),
-      box("Your leave", S.file.leave.length ? leaveList(S.file.leave, true) : none("You have no leave.")),
+        box("Your leave", S.file.leave.length ? leaveList(S.file.leave, true) : none("You have no leave.")), "cols-even"),
     ];
   }
 
@@ -315,34 +481,31 @@
     const now = tabs.some((t) => t[0] === tab) ? tab : "requests";
     return [
       title("Supervisor panel", S.me.manager ? "You can manage every officer." : "You can manage officers who rank below you."),
-      el("div", { class: "tabs" }, tabs.map(([key, label, n]) => el("a", { href: `#supervisor/${key}`, "aria-current": key === now ? "page" : null }, label, n > 0 && el("i", {}, n)))),
+      el("div", { class: "quick quick-nav" }, tabs.map(([key, label, n]) => quick(`#supervisor/${key}`, key, label, n, key === now))),
       ...PANEL[now](V),
     ];
   }
 
   const PANEL = {
-    requests: (V) => [
+    requests: (V) => [cols(
       box("Portal access", V.requests.length ? el("ul", { class: "records" }, V.requests.map((r) => el("li", { class: "record" },
         el("div", { class: "record-head" }, el("b", {}, nameOf(r.cid))), el("p", {}, `Discord account: ${r.discord}. Only approve this if you know that account belongs to this officer.`), el("p", { class: "meta" }, time(r.at)),
         small("Approve", (b) => act({ action: "access", id: r.id, approve: true }, "Access approved.", b)), small("Refuse", (b) => act({ action: "access", id: r.id, approve: false }, "Access refused.", b), "plain")))) : none("Nobody is waiting for access.")),
       box("Leave", V.leave.length ? el("ul", { class: "records" }, V.leave.map((l) => el("li", { class: "record" },
         el("div", { class: "record-head" }, el("b", {}, nameOf(l.cid)), tag(l.from === l.to ? day(l.from) : `${day(l.from)} to ${day(l.to)}`)), el("p", { class: "record-text" }, l.reason),
         small("Approve", (b) => act({ action: "decideLeave", id: l.id, approve: true }, "Leave approved.", b)),
-        small("Deny", () => ask("Deny leave", "Deny", (d, b) => act({ action: "decideLeave", id: l.id, approve: false, ...d }, "Leave denied.", b), field("Reason (sent to the officer)", area("why"))), "plain")))) : none("No leave requests.")),
-    ],
-    officers: (V) => (V.officers.length ? rosterTable(V.officers.slice().sort((a, b) => b.level - a.level), true) : [none("There are no officers who rank below you.")]),
-    notices: () => [
+        small("Deny", () => ask("Deny leave", "Deny", (d, b) => act({ action: "decideLeave", id: l.id, approve: false, ...d }, "Leave denied.", b), field("Reason (sent to the officer)", area("why"))), "plain")))) : none("No leave requests.")), "cols-even")],
+    officers: (V) => (V.officers.length ? officerTable(V.officers.slice().sort((a, b) => b.level - a.level)) : [none("There are no officers who rank below you.")]),
+    notices: () => [cols(
       box("Post a notice", form("Post notice", (d, b) => act({ action: "addNotice", ...d }, "Notice posted.", b), field("Title", input("title", { maxlength: 120 })), field("Text", area("text", { rows: 6, maxlength: 6000 })))),
       box("Posted", S.notices.length ? S.notices.map((n) => el("article", { class: "notice" }, el("h3", {}, n.title), el("p", { class: "record-text" }, n.text), el("p", { class: "meta" }, `${time(n.at)} · ${n.by}`),
-        n.mine && small("Remove", (b) => confirm(`Remove "${n.title}"?`) && act({ action: "removeNotice", id: n.id }, "Notice removed.", b), "plain"))) : none("No notices.")),
-    ],
-    department: (V) => [
+        n.mine && small("Remove", (b) => confirm(`Remove "${n.title}"?`) && act({ action: "removeNotice", id: n.id }, "Notice removed.", b), "plain"))) : none("No notices.")), "cols-even")],
+    department: (V) => [cols(
       box("Hire someone", V.candidates.length ? form("Hire", (d, b) => {
         const c = V.candidates.find((x) => String(x.cid) === d.cid);
         if (confirm(`Hire ${c.name} as a new officer?`)) act({ action: "hire", cid: c.cid }, `${c.name} was hired.`, b);
       }, field("Character", select("cid", V.candidates.map((c) => ({ value: c.cid, label: c.name }))), "They start as Police Officer I on patrol and get their serial number, badge number and ID card.")) : none("Every character is already in the department.")),
-      box("Former officers", V.former.length ? el("ul", { class: "career" }, V.former.map((f) => el("li", {}, el("time", {}, f.left), el("span", {}, `${f.name}, ${f.rankLabel}, serial number ${f.serial}`), el("small", {}, f.by)))) : none("Nobody has left.")),
-    ],
+      box("Former officers", V.former.length ? el("ul", { class: "career" }, V.former.map((f) => el("li", {}, el("time", {}, f.left), el("span", {}, `${f.name}, ${f.rankLabel}, serial number ${f.serial}`), el("small", {}, f.by)))) : none("Nobody has left.")), "cols-even")],
     log: (V) => [box(null, V.log.length ? el("ul", { class: "career" }, V.log.map((l) => el("li", {}, el("time", {}, time(l.at)), el("span", {}, l.what), el("small", {}, l.by)))) : none("Nothing yet."))],
   };
 
@@ -374,7 +537,7 @@
         o.status === "active" ? small("Suspend", (b) => confirm(`Suspend ${o.name}? Their ID card stops working.`) && act({ action: "status", cid: o.cid, value: "suspended" }, "Officer suspended.", b), "bad")
           : small("End suspension", (b) => act({ action: "status", cid: o.cid, value: "active" }, "Back on active status.", b)),
         small("Remove from the LAPD", (b) => confirm(`Remove ${o.name} from the department? Their records are kept.`) && act({ action: "remove", cid: o.cid }, `${o.name} was removed.`, b), "bad"))),
-      ...fileSections(o, false),
+      fileSections(o, false),
     ];
   }
 
@@ -462,33 +625,35 @@
     const others = S.roster.filter((o) => !H.board.some((m) => m.cid === o.cid));
     return [
       title("Hiring Board", H.chair ? "You're the chairperson. You vote on every application, and break ties for police officers." : H.member ? "Read each application and vote on it." : "You're not on the board, so you don't vote."),
-      open.length ? open.map(applicationCard) : box(null, none("No applications are waiting.")),
-      box("Members", H.board.length ? el("ul", { class: "records" }, H.board.map((m) => el("li", { class: "record" },
+      cols([
+        open.length ? open.map(applicationCard) : box(null, none("No applications are waiting.")),
+        done.length > 0 && el("h2", { class: "sub" }, "Decided"), done.map(applicationCard),
+      ], box("Members", H.board.length ? el("ul", { class: "records" }, H.board.map((m) => el("li", { class: "record" },
         el("div", { class: "record-head" }, el("b", {}, [m.name, S.roster.find((o) => o.cid === m.cid)?.rankLabel].filter(Boolean).join(", ")), m.chair && tag("Chairperson", "ok"), !m.access && tag("No portal access", "bad")),
         S.me.manager && !m.chair && small("Make chairperson", (b) => act({ action: "chair", cid: m.cid }, `${m.name} is the chairperson now.`, b)),
         S.me.manager && small("Take off the board", (b) => confirm(`Take ${m.name} off the Hiring Board?`) && act({ action: "board", cid: m.cid, on: false }, "Taken off the board.", b), "plain")))) : none("Nobody is on the board yet."),
         S.me.manager && others.length > 0 && form("Add to the board", (d, b) => act({ action: "board", cid: Number(d.cid), on: true }, "Added to the board.", b),
-          el("h3", {}, "Add someone"), field("Officer", select("cid", others.map((o) => ({ value: o.cid, label: `${o.name}, ${o.rankLabel}` })))))),
-      done.length > 0 && el("h2", { class: "sub" }, "Decided"), done.map(applicationCard),
+          el("h3", {}, "Add someone"), field("Officer", select("cid", others.map((o) => ({ value: o.cid, label: `${o.name}, ${o.rankLabel}` }))))))),
     ];
   }
 
   // ---------- drawing ----------
 
   function draw() {
-    who.replaceChildren(...(S.step === "login" ? [] : [el("span", {}, S.me.name), el("button", { class: "link", type: "button", onclick: () => act({ action: "logout" }) }, "Log out")]));
+    who.replaceChildren(...(S.step === "login" ? [] : [S.file && photo(S.file.cid), el("span", {}, S.me.name), el("button", { class: "link", type: "button", onclick: () => act({ action: "logout" }) }, "Log out")].filter(Boolean)));
     if (S.step !== "in") return gate();
-    $("shell").classList.remove("is-gate");
 
     const [page, ...rest] = decodeURIComponent(location.hash.slice(1)).split("/");
     const arg = rest.join("/");
-    const PAGES = { home, positions, position, roster, ...(S.file ? { file, leave } : {}), ...(S.hiring ? { hiring } : {}), ...(S.training ? { training } : {}), ...(S.supervisor ? { supervisor, officer } : {}) };
+    const PAGES = { home, notices, documents, positions, position, roster, ...(S.file ? { file, leave } : {}), ...(S.hiring ? { hiring } : {}), ...(S.training ? { training } : {}), ...(S.supervisor ? { supervisor, officer } : {}) };
     const now = Object.hasOwn(PAGES, page) ? page : "home";
     const active = { position: "positions", officer: "supervisor" }[now] || now;
-    const items = [["home", "Home"], S.file && ["file", "My file"], ["roster", "Roster"], ["positions", "Positions"], S.file && ["leave", "Leave"], S.hiring && ["hiring", "Hiring Board", myTurn().length], S.training && ["training", "Rifle certificates"], S.supervisor && ["supervisor", "Supervisor panel", todo()]].filter(Boolean);
-    side.replaceChildren(...items.map(([key, label, n]) => el("a", { href: `#${key}`, class: key === "supervisor" ? "side-sup" : null, "aria-current": key === active ? "page" : null }, label, n > 0 && el("i", {}, n))));
+    const items = [["home", "Home"], S.file && ["file", "My file"], ["roster", "Roster"], ["documents", "Documents", toApprove().length], ["positions", "Positions"], S.file && ["leave", "Leave"], S.hiring && ["hiring", "Hiring Board", myTurn().length], S.training && ["training", "Rifle certificates"], S.supervisor && ["supervisor", "Supervisor panel", todo()]].filter(Boolean);
+    side.replaceChildren(...items.map(([key, label, n]) => el("a", { href: `#${key}`, "aria-current": key === active ? "page" : null }, label, n > 0 && el("i", {}, n))));
     side.hidden = false;
-    main.replaceChildren(...PAGES[now](arg).flat().filter(Boolean));
+    main.replaceChildren(...PAGES[now](arg).flat(3).filter(Boolean));
+    const here = side.querySelector("[aria-current]");
+    if (here) side.scrollLeft = here.offsetLeft - side.offsetLeft - 60; // on a phone the menu slides
   }
 
   addEventListener("hashchange", () => { if (S) { draw(); scrollTo(0, 0); } });
