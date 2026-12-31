@@ -703,8 +703,8 @@
   // ---------- appeals ----------
 
   const APPEAL = { reversed: ["Reversed", "ok"], changed: ["Changed", "wait"], stays: ["Stays"] };
-  const appealTag = (a) => (a.status !== "open" ? tag(...APPEAL[a.status]) : a.locked ? tag("Your own decision") : a.waiting ? tag(`Waiting for ${a.waiting}`, "wait") : tag("Your answer", "bad"));
-  const toAnswer = () => (S.appeals ? S.appeals.list.filter((a) => a.status === "open" && !a.locked && !a.waiting).length : 0);
+  const appealTag = (a) => (a.status !== "open" ? tag(...APPEAL[a.status]) : a.waiting ? tag(`Waiting for ${a.waiting}`, "wait") : tag("Your answer", "bad"));
+  const toAnswer = () => (S.appeals ? S.appeals.list.filter((a) => a.status === "open" && !a.waiting).length : 0);
   const about = (a) => [a.type, a.title].filter(Boolean).join(": ");
 
   function appealValue(x) {
@@ -742,16 +742,16 @@
   function appeals(tab) {
     const A = S.appeals;
     if (/^AP-/i.test(tab)) {
-      const a = A.list.find((x) => x.id === tab.toUpperCase() && !x.locked);
-      return a ? appealPage(a) : [title("Not found", "This appeal isn't yours to answer, or it's gone."), el("a", { href: "#appeals" }, "All appeals")];
+      const a = A.list.find((x) => x.id === tab.toUpperCase());
+      return a ? appealPage(a) : [title("Not found", "This appeal is gone."), el("a", { href: "#appeals" }, "All appeals")];
     }
     const open = tab !== "answered", list = A.list.filter((a) => (a.status === "open") === open);
     return [
       title("Appeals", `Written to the ${A.office}. ${A.from} and higher can read and answer them.`),
       el("div", { class: "tabs" }, [["open", "Open", toAnswer()], ["answered", "Answered"]].map(([key, label, n]) => el("a", { href: `#appeals/${key}`, "aria-current": (key === "open") === open ? "page" : null }, label, n > 0 && el("i", {}, n)))),
       list.length ? el("div", { class: "table-box" }, el("table", { class: "table table-apps" }, el("thead", {}, el("tr", {}, ["From", "About", "Decided by", "Sent", "Status"].map((h) => el("th", {}, h)))),
-        el("tbody", {}, list.map((a) => el("tr", { class: a.locked ? "is-locked" : null, onclick: (e) => { if (!a.locked && !e.target.closest("a") && !String(getSelection())) location.hash = `#appeals/${a.id}`; } },
-          el("td", { class: "cell-name" }, a.locked ? a.name : el("a", { href: `#appeals/${a.id}` }, a.name), el("small", {}, a.id)),
+        el("tbody", {}, list.map((a) => el("tr", { onclick: (e) => { if (!e.target.closest("a") && !String(getSelection())) location.hash = `#appeals/${a.id}`; } },
+          el("td", { class: "cell-name" }, el("a", { href: `#appeals/${a.id}` }, a.name), el("small", {}, a.id)),
           el("td", { "data-label": "About" }, a.type, a.title && el("small", {}, a.title)), el("td", { "data-label": "Decided by" }, a.by), el("td", { "data-label": "Sent" }, time(a.at)), el("td", { "data-label": "Status" }, appealTag(a)))))))
         : box(null, none(open ? "No appeals are waiting." : "Nothing answered yet.")),
     ];
