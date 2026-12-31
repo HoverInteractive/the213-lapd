@@ -703,7 +703,7 @@
   // ---------- appeals ----------
 
   const APPEAL = { reversed: ["Reversed", "ok"], changed: ["Changed", "wait"], stays: ["Stays"] };
-  const appealTag = (a) => (a.status !== "open" ? tag(...APPEAL[a.status]) : a.locked ? tag("For another Management member") : a.waiting ? tag(`Waiting for ${a.waiting}`, "wait") : tag("Your answer", "bad"));
+  const appealTag = (a) => (a.status !== "open" ? tag(...APPEAL[a.status]) : a.locked ? tag("Your own decision") : a.waiting ? tag(`Waiting for ${a.waiting}`, "wait") : tag("Your answer", "bad"));
   const toAnswer = () => (S.appeals ? S.appeals.list.filter((a) => a.status === "open" && !a.locked && !a.waiting).length : 0);
   const about = (a) => [a.type, a.title].filter(Boolean).join(": ");
 
@@ -735,7 +735,7 @@
           : [el("p", {}, el("b", {}, APPEAL[a.status][0]), `, ${time(a.answer.at)} by ${a.answer.by}`), el("p", { class: "record-text" }, a.answer.reason), a.answer.todo && el("p", { class: "alert" }, a.answer.todo), !a.answer.told && el("p", { class: "muted" }, `The bot couldn't message ${a.name}. They can read it on the Appeals page.`)]),
         (open || a.questions.length > 0) && box("Questions", a.questions.map((q) => [el("blockquote", {}, el("b", {}, `To ${q.to}, ${time(q.at)}`), "\n", q.q), q.a ? el("blockquote", {}, el("b", {}, `${q.to}, ${time(q.answered)}`), "\n", q.a) : el("p", { class: "muted" }, "No answer yet.")]),
           open && el("div", { class: "actions" }, question("person", a.name, "The bot sends it on Discord. The answer appears here."), a.decider && question("decider", a.decider, "The bot sends it on Discord. They only see your question, not the appeal."))),
-        a.earlier.length > 0 && box("Earlier appeals", el("ul", { class: "records" }, a.earlier.map((x) => el("li", { class: "record" }, el("div", { class: "record-head" }, el("b", {}, x.type), appealTag({ ...x, locked: true })), el("p", { class: "meta" }, [x.title, x.id, time(x.at)].filter(Boolean).join(", "))))))))
+        a.earlier.length > 0 && box("Earlier appeals", el("ul", { class: "records" }, a.earlier.map((x) => el("li", { class: "record" }, el("div", { class: "record-head" }, el("b", {}, x.type), x.status === "open" ? tag("Open", "wait") : appealTag(x)), el("p", { class: "meta" }, [x.title, x.id, time(x.at)].filter(Boolean).join(", "))))))))
     ];
   }
 
@@ -747,7 +747,7 @@
     }
     const open = tab !== "answered", list = A.list.filter((a) => (a.status === "open") === open);
     return [
-      title("Appeals", `Written to the ${A.office}. Only the office sees them.`),
+      title("Appeals", `Written to the ${A.office}. ${A.from} and higher can read and answer them.`),
       el("div", { class: "tabs" }, [["open", "Open", toAnswer()], ["answered", "Answered"]].map(([key, label, n]) => el("a", { href: `#appeals/${key}`, "aria-current": (key === "open") === open ? "page" : null }, label, n > 0 && el("i", {}, n)))),
       list.length ? el("div", { class: "table-box" }, el("table", { class: "table table-apps" }, el("thead", {}, el("tr", {}, ["From", "About", "Decided by", "Sent", "Status"].map((h) => el("th", {}, h)))),
         el("tbody", {}, list.map((a) => el("tr", { class: a.locked ? "is-locked" : null, onclick: (e) => { if (!a.locked && !e.target.closest("a") && !String(getSelection())) location.hash = `#appeals/${a.id}`; } },
