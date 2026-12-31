@@ -1,0 +1,86 @@
+/* The Appeals page of the LAPD */
+:root { --ap-main: #0b2a45; --ap-dark: #123857; --ap-soft: #eaf1f5; --ap-line: #c9d5de; --ap-link: #1d5fa8; }
+.header { border-bottom: 1px solid var(--line); }
+.ap-head h1 { font-size: clamp(38px, 5vw, 54px); font-weight: 900; letter-spacing: -.02em; }
+.footer { padding-top: 50px; border-top: 1px solid var(--line); }
+.ap { padding: 56px 0 96px; }
+.ap-head { max-width: 760px; margin-bottom: 40px; }
+.ap-head h1 { margin-bottom: 14px; }
+.ap-head p { font-size: 19px; color: var(--muted); margin: 0; }
+.ap-grid { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 48px; align-items: start; }
+.ap h2 { margin: 0 0 16px; font-size: 24px; }
+.ap-who { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; margin: 0 0 32px; padding: 14px 18px; background: var(--ap-soft); }
+.ap-who a, .ap-link { color: var(--ap-link); }
+.ap-list { margin: 0 0 14px; padding: 0; border: 1px solid var(--ap-line); }
+.ap-list label { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 4px 14px; padding: 18px; cursor: pointer; }
+.ap-list label + label { border-top: 1px solid var(--ap-line); }
+.ap-list label:has(:checked) { background: var(--ap-soft); box-shadow: inset 4px 0 0 var(--ap-main); }
+.ap-list label:has(:disabled) { color: var(--muted); cursor: default; }
+.ap-list input { width: 20px; height: 20px; margin: 3px 0 0; accent-color: var(--ap-main); }
+.ap-list b, .ap-list small { display: block; }
+.ap-list b { font-size: 18px; line-height: 1.35; }
+.ap-list small { margin-top: 3px; font-size: 15px; color: var(--muted); }
+.ap-list em { font-size: 15px; font-style: normal; font-weight: 600; white-space: nowrap; }
+.ap-memo { margin: 40px 0 0; border: 1px solid var(--ap-line); }
+.ap-memo dl { display: grid; grid-template-columns: 90px minmax(0, 1fr); gap: 8px 12px; margin: 0; padding: 20px 24px; border-bottom: 2px solid var(--ap-main); background: var(--ap-soft); }
+.ap-memo dt { font-weight: 700; }
+.ap-memo dd { margin: 0; }
+.ap-field { display: block; margin-bottom: 22px; }
+.ap-field span { display: block; margin-bottom: 7px; font-weight: 700; }
+.ap-field small { display: block; margin-top: 6px; font-size: 15px; color: var(--muted); }
+.ap-field textarea, .ap-field input { display: block; width: 100%; padding: 12px 14px; border: 1px solid #8a97a3; border-radius: 0; background: #fff; color: var(--ink); font: inherit; }
+.ap-field textarea { min-height: 190px; resize: vertical; }
+.ap-btn { padding: 15px 26px; border: 0; background: var(--ap-main); color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+.ap-btn:hover { background: var(--ap-dark); }
+.ap-side > section { padding: 26px; background: var(--ap-soft); }
+.ap-side > section + section { margin-top: 20px; }
+.ap-side h2 { font-size: 20px; }
+.ap-side ol { margin: 0; padding-left: 20px; }
+.ap-side li + li { margin-top: 12px; }
+.ap-side p { margin: 0; }
+.ap-side p + p { margin-top: 12px; }
+.ap-tag { display: inline-block; margin-top: 6px; padding: 2px 9px; background: #e2f2e9; color: #1d6b45; font-size: 14px; font-weight: 700; }
+.ap-tag.is-same { background: #e6ecf1; color: #3b4d5e; }
+.ap-tag.is-wait { background: #fbf1d5; color: #6e5005; }
+.ap-side hr { margin: 18px 0; border: 0; border-top: 1px solid var(--ap-line); }
+.ap-done { padding: 26px; border: 1px solid var(--ap-line); border-top: 4px solid var(--ap-main); }
+.ap-done p { margin: 0 0 12px; }
+[hidden] { display: none !important; }
+@media (max-width: 960px) { .ap-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 560px) {
+  .ap { padding: 34px 0 64px; }
+  .ap-list label { grid-template-columns: 22px minmax(0, 1fr); padding: 16px 14px; }
+  .ap-list em { grid-column: 2; }
+  .ap-memo dl { grid-template-columns: 74px minmax(0, 1fr); padding: 16px; }
+  .ap-btn { width: 100%; }
+}
+.ap-memo > fieldset { margin: 0; padding: 28px 24px 10px; border: 0; }
+.ap-memo > fieldset + fieldset { border-top: 1px solid var(--ap-line); }
+.ap-memo legend { float: left; width: 100%; margin-bottom: 18px; padding: 0; font-size: 21px; font-weight: 700; line-height: 1.3; }
+.ap-memo legend + * { clear: both; }
+.ap-memo legend small { display: block; margin-top: 4px; font-size: 16px; font-weight: 400; color: var(--muted); }
+.ap-two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 20px; }
+.ap-two .ap-wide { grid-column: 1 / -1; }
+.ap-field select { display: block; width: 100%; height: 52px; padding: 0 12px; border: 1px solid #8a97a3; border-radius: 0; background: #fff; color: var(--ink); font: inherit; }
+.ap-field input { height: 52px; }
+.ap-field input[readonly] { border-color: var(--ap-line); background: var(--ap-soft); }
+.ap-field .short { min-height: 110px; }
+.ap-field .long { min-height: 230px; }
+.ap-checks { margin: 0 0 22px; }
+.ap-checks p { margin: 0 0 9px; font-weight: 700; }
+.ap-checks label { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 12px; padding: 7px 0; cursor: pointer; }
+.ap-checks input { width: 20px; height: 20px; margin: 4px 0 0; accent-color: var(--ap-main); }
+.ap-row { margin: 0 0 18px; padding: 18px 18px 0; background: var(--ap-soft); }
+.ap-row .ap-field { margin-bottom: 18px; }
+.ap-add { margin: 0 0 24px; padding: 0; border: 0; background: none; color: var(--ap-link); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+.ap-end { padding: 24px; border-top: 1px solid var(--ap-line); }
+.ap-end p { margin: 14px 0 0; font-size: 15px; color: var(--muted); }
+@media (max-width: 560px) { .ap-two { grid-template-columns: minmax(0, 1fr); } .ap-memo > fieldset { padding: 22px 16px 4px; } .ap-end { padding: 18px 16px; } }
+.ap-mine + .ap-mine { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--ap-line); }
+.ap-side .ap-reason { margin-top: 10px; white-space: pre-line; overflow-wrap: anywhere; }
+.ap-problem { margin: 0 0 16px !important; padding: 13px 16px; background: #fbe9e3; color: #8c2a0e !important; font-weight: 600; }
+.ap-btn { display: inline-block; text-decoration: none; }
+.ap-btn:disabled { opacity: .6; cursor: wait; }
+a.ap-btn, a.ap-btn:hover { color: #fff; }
+.ap-memo:empty { display: none; }
+.ap-memo dd, .ap-list span { overflow-wrap: anywhere; }
