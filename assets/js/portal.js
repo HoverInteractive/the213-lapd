@@ -758,6 +758,10 @@
     ];
   }
 
+  // Complaints about officers are a file of their own, complaint-case.js.
+  const complaintCases = complaintCase({ el, tag, title, box, facts, cols, field, input, area, select, ask, small, time, none, act, state: () => S });
+  const complaints = (tab) => complaintCases.view(tab);
+
   // ---------- drawing ----------
 
   function draw() {
@@ -766,10 +770,10 @@
 
     const [page, ...rest] = decodeURIComponent(location.hash.slice(1)).split("/");
     const arg = rest.join("/");
-    const PAGES = { home, notices, documents, positions, position, roster, ...(S.file ? { file, leave } : {}), ...(S.hiring ? { hiring } : {}), ...(S.appeals ? { appeals } : {}), ...(S.training ? { training } : {}), ...(S.supervisor ? { supervisor, officer } : {}) };
+    const PAGES = { home, notices, documents, positions, position, roster, ...(S.file ? { file, leave } : {}), ...(S.hiring ? { hiring } : {}), ...(S.appeals ? { appeals } : {}), ...(S.complaints ? { complaints } : {}), ...(S.training ? { training } : {}), ...(S.supervisor ? { supervisor, officer } : {}) };
     const now = Object.hasOwn(PAGES, page) ? page : "home";
     const active = { position: "positions", officer: "supervisor" }[now] || now;
-    const items = [["home", "Home"], S.file && ["file", "My file"], ["roster", "Roster"], ["documents", "Documents", toApprove().length], ["positions", "Positions"], S.file && ["leave", "Leave"], S.hiring && ["hiring", "Hiring Board", myTurn().length], S.appeals && ["appeals", "Appeals", toAnswer()], S.training && ["training", "Rifle certificates"], S.supervisor && ["supervisor", "Supervisor panel", todo()]].filter(Boolean);
+    const items = [["home", "Home"], S.file && ["file", "My file"], ["roster", "Roster"], ["documents", "Documents", toApprove().length], ["positions", "Positions"], S.file && ["leave", "Leave"], S.hiring && ["hiring", "Hiring Board", myTurn().length], S.appeals && ["appeals", "Appeals", toAnswer()], S.complaints && ["complaints", "Complaints", complaintCases.todo()], S.training && ["training", "Rifle certificates"], S.supervisor && ["supervisor", "Supervisor panel", todo()]].filter(Boolean);
     side.replaceChildren(...items.map(([key, label, n]) => el("a", { href: `#${key}`, "aria-current": key === active ? "page" : null }, label, n > 0 && el("i", {}, n))));
     side.hidden = false;
     main.replaceChildren(...PAGES[now](arg).flat(3).filter(Boolean));

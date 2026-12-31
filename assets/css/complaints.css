@@ -1,0 +1,31 @@
+/* The Complaints page, on top of appeals.css */
+.cp-anon { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 12px; margin: 0 0 22px; padding: 16px 18px; background: var(--ap-soft); cursor: pointer; }
+.cp-anon input { width: 20px; height: 20px; margin: 4px 0 0; accent-color: var(--ap-main); }
+.cp-anon b, .cp-anon small { display: block; }
+.cp-anon small { font-size: 15px; color: var(--muted); }
+.cp-find { position: relative; margin-bottom: 22px; }
+.cp-find .ap-field { margin-bottom: 0; }
+.cp-hits { border: 1px solid #8a97a3; border-top: 0; background: #fff; }
+.cp-hits:empty { display: none; }
+.cp-hits button { display: block; width: 100%; padding: 12px 14px; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.cp-hits button + button { border-top: 1px solid var(--ap-line); }
+.cp-hits button:hover, .cp-hits button:focus-visible { background: var(--ap-soft); }
+.cp-hits p { margin: 0; padding: 12px 14px; color: var(--muted); }
+.cp-hits small, .cp-picked small { display: block; font-size: 15px; color: var(--muted); }
+.cp-picked { list-style: none; margin: 0 0 22px; padding: 0; border: 1px solid var(--ap-line); }
+.cp-picked:empty { display: none; }
+.cp-picked li { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 14px; }
+.cp-picked li + li { border-top: 1px solid var(--ap-line); }
+.cp-picked .ap-add { flex: none; margin: 0; }
+.cp-mine { padding: 24px; border: 1px solid var(--ap-line); }
+.cp-mine + .cp-mine { margin-top: 20px; }
+.cp-mine h3 { margin: 0; font-size: 20px; }
+.cp-mine .cp-sent { margin: 4px 0 10px; color: var(--muted); }
+.cp-mine form { margin-top: 20px; }
+.cp-mine form textarea { min-height: 110px; }
+.cp-said { margin: 14px 0 0; padding: 14px 16px; background: var(--ap-soft); white-space: pre-line; overflow-wrap: anywhere; }
+.cp-said.is-them { background: #fff; box-shadow: inset 0 0 0 1px var(--ap-line); }
+.cp-said b { display: block; font-size: 15px; }
+.cp-result { margin: 14px 0 0; }
+.cp-result ul { margin: 4px 0 0; padding-left: 20px; }
+.cp-list { margin-bottom: 44px; }
