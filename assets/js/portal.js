@@ -266,7 +266,7 @@
   const toApprove = () => (S.documents.approve ? S.documents.files.filter((d) => d.status === "wait") : []);
   const folderName = (key) => S.documents.folders.find((f) => f.key === key)?.name || "Supervisors only";
   const icon = (d) => el("span", { class: `ft ft-${d.ext}` }, { docx: "DOC", pptx: "PPT" }[d.ext] || "PDF");
-  const openLink = (d, kind) => el("a", { class: "btn" + (kind || ""), href: `${API}/portal/document?id=${d.id}`, target: "_blank", rel: "noopener" }, d.ext === "pdf" ? "Open" : "Download");
+  const openLink = (d, kind, onclick) => el("a", { class: "btn" + (kind || ""), href: `#documents/read/${d.id}`, onclick }, "Open");
   let folder = null, find = "";
 
   // The window at the side with everything about one document
@@ -274,7 +274,7 @@
     const D = S.documents, w = el("dialog", { class: "pane" }), close = () => w.close();
     w.append(el("h2", {}, d.title), d.about ? el("p", {}, d.about) : "",
       el("dl", {}, [["Folder", folderName(d.folder)], ["Version", d.version], ["Changed", time(d.at)], ["Written by", d.by], ["Approved by", d.ok || "Not yet"]].map(([k, v]) => [el("dt", {}, k), el("dd", {}, v)]).flat()),
-      el("div", { class: "actions" }, openLink(d, " btn-small"),
+      el("div", { class: "actions" }, openLink(d, " btn-small", close),
         d.status === "ok" && D.write && small("Upload new version", () => { close(); uploadForm(d.key); }, "plain"),
         d.status === "ok" && D.approve && small("Remove", async (b) => { if (confirm(`Remove "${d.title}" from the library?`) && await act({ action: "removeDocument", id: d.id }, "Removed from the library.", b)) close(); }, "bad"),
         small("Close", close, "plain")));
@@ -305,11 +305,44 @@
       if (ok) location.hash = D.approve ? "#documents/waiting" : "#documents/mine";
       return ok;
     }, field("Which document?", which), name, where,
-      field("File", el("input", { type: "file", name: "file", required: true, accept: ".pdf,.docx,.pptx" }), "PDF, Word or PowerPoint, 20 MB at most"),
+      field("File", el("input", { type: "file", name: "file", required: true, accept: ".pdf" }), "PDF, 20 MB at most. Made it in Word or PowerPoint? Save it as a PDF first."),
       field("Note for the person who approves it (optional)", area("note", { required: false, rows: 3, maxlength: 1000 })));
   }
 
+  // Reading a document: the bot only sends pictures of the pages, and they are drawn here. The PDF itself never leaves the server.
+  function read(id) {
+    const d = S.documents.files.find((x) => x.id === id);
+    const back = el("a", { class: "back", href: !d || d.status === "ok" ? "#documents" : S.documents.approve ? "#documents/waiting" : "#documents/mine" }, "All documents");
+    if (!d) return [back, el("div", { class: "panel" }, none("This document isn't here anymore."))];
+    const pages = el("div", { class: "reader" }, none("Opening…"));
+    for (const e of ["contextmenu", "copy", "dragstart", "selectstart"]) pages.addEventListener(e, (x) => x.preventDefault());
+    const load = async (box, n) => {
+      const again = (text) => box.replaceChildren(el("p", { class: "muted" }, text, " ", el("button", { class: "text", type: "button", onclick: () => { box.replaceChildren(); load(box, n); } }, "Try again")));
+      try {
+        const res = await fetch(`${API}/portal/page?id=${d.id}&n=${n}`, { credentials: "include" });
+        if (!res.ok) return again((await res.json()).error);
+        const picture = await createImageBitmap(await res.blob());
+        const canvas = el("canvas", { width: picture.width, height: picture.height, role: "img", "aria-label": `${d.title}, page ${n}` });
+        canvas.getContext("2d").drawImage(picture, 0, 0);
+        picture.close();
+        box.replaceChildren(canvas);
+      } catch { again("This page didn't load."); }
+    };
+    call(`document?id=${d.id}`).then((r) => {
+      const seen = new IntersectionObserver((list) => { for (const x of list) if (x.isIntersecting) { seen.unobserve(x.target); load(x.target, Number(x.target.dataset.page)); } }, { rootMargin: "1200px 0px" });
+      pages.replaceChildren(...r.pages.map(([w, h], i) => el("div", { class: "sheet", "data-page": i + 1, style: `aspect-ratio:${w}/${h}` })));
+      for (const x of pages.children) seen.observe(x);
+    }).catch((e) => pages.replaceChildren(none(e.message)));
+    return [back, title(d.title, `${folderName(d.folder)} · Version ${d.version} · ${time(d.at)}`), pages];
+  }
+
+  // Printing, saving and copying are off while a document is open (printing also in portal.css, for the browser's own menu)
+  addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && ["p", "s", "c", "a"].includes(e.key.toLowerCase()) && document.querySelector(".reader")) e.preventDefault();
+  });
+
   function documents(tab) {
+    if (tab.startsWith("read/")) return read(tab.slice(5));
     const D = S.documents, n = toApprove().length;
     const tabs = [["library", "Library"], D.write && ["list", "Document list"], D.write && !D.approve && ["mine", "My uploads"], D.approve && ["waiting", "Waiting for approval", n]].filter(Boolean);
     const now = tabs.some((t) => t[0] === tab) ? tab : "library";

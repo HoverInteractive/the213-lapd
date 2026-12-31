@@ -116,6 +116,17 @@ p { margin: 0 0 12px; }
 .pane dt { color: var(--muted); font-size: 15px; }
 .pane dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 
+
+/* reading a document: pages under each other, nothing to select, save or print */
+.reader { display: grid; gap: 18px; justify-items: center; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.sheet { position: relative; display: grid; place-items: center; width: min(960px, 100%); background: #fff; border: 1px solid var(--line); }
+.sheet canvas { display: block; width: 100%; height: auto; }
+.sheet:has(canvas)::after { content: ""; position: absolute; inset: 0; }
+@media print {
+  body:has(.reader) > * { display: none !important; }
+  body:has(.reader)::before { content: "Documents of the officer portal can't be printed. Read them on the website."; padding: 40px; }
+}
+
 .table-list td:first-child { width: 56%; }
 .table-list .muted { font-size: 15px; }
 
