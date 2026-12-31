@@ -622,6 +622,7 @@
       el("div", { class: "box app-head" }, el("div", { class: "title" }, el("div", {}, el("h1", {}, a.name), el("p", {}, a.title)), turnTag(a)),
         facts([["Discord", discordOf(a)], ["Rank", a.rankLabel], ["Applied", time(a.at)], ["Applied as", a.officer ? "LAPD officer" : "From the website"], ["Application", a.id]])),
       cols(box("Answers", el("dl", { class: "answers" }, a.answers.map((x) => [el("dt", {}, x.q), el("dd", {}, x.a)]))), [
+        cases.forBoard(a.appeal),
         a.status !== "pending" ? box("Decision", el("p", {}, a.outcome || STATUS[a.status]), a.reason && el("p", { class: "record-text" }, el("b", {}, "Reason: "), a.reason))
           : box(a.can.decide ? (a.stage === "tie" ? "Break the tie" : "Final review") : a.can.vote ? "Your vote" : "Decision",
             a.proposal && el("p", { class: "alert" }, `${a.proposal.by} suggests ${a.proposal.rank}. It's with the Commissioner for the final review.`),
@@ -702,48 +703,15 @@
 
   // ---------- appeals ----------
 
-  const APPEAL = { reversed: ["Reversed", "ok"], changed: ["Changed", "wait"], stays: ["Stays"] };
-  const appealTag = (a) => (a.status !== "open" ? tag(...APPEAL[a.status]) : a.waiting ? tag(`Waiting for ${a.waiting}`, "wait") : tag("Your answer", "bad"));
+  // One appeal is a file of its own, case.js.
+  const cases = appealCase({ el, tag, box, facts, field, input, area, select, ask, small, time, none, act, draw: () => draw(), state: () => S, files: `${API}/portal/appeal-file` });
   const toAnswer = () => (S.appeals ? S.appeals.list.filter((a) => a.status === "open" && !a.waiting).length : 0);
-  const about = (a) => [a.type, a.title].filter(Boolean).join(": ");
-
-  function appealValue(x) {
-    if (x.type === "checks") return el("ul", { class: "ticks" }, x.a.map((o) => el("li", {}, o)));
-    if (x.type === "rows") return el("ul", { class: "ticks" }, x.a.map((r) => el("li", {}, r.link ? el("a", { href: r.link, target: "_blank", rel: "noopener noreferrer" }, r.link) : el("b", {}, r.name), el("br"), r.text)));
-    return x.a;
-  }
-
-  // One appeal: the decision and everything they wrote on the left, the answer on the right.
-  function appealPage(a) {
-    const send = (data, done, b) => act({ id: a.id, ...data }, done, b);
-    const answer = (result, word, heading, hint) => small(word, () => ask(heading, "Send answer", (d, b) => send({ action: "appealAnswer", result, ...d }, null, b),
-      field(`Reason (sent to ${a.name})`, area("reason", { maxlength: 2000, rows: 5 }), hint)), "plain");
-    const question = (to, name, hint) => small(`Ask ${name}`, () => ask(`Ask ${name}`, "Send question", (d, b) => send({ action: "appealAsk", to, ...d }, "Question sent.", b), field("Your question", area("question", { maxlength: 1000 }), hint)), "plain");
-    const open = a.status === "open", P = a.person, undo = a.app ? "Their application goes back to the Hiring Board, which votes again." : /^R-/.test(a.record) ? `The record comes off their file.${/^(Suspension|Demotion)/.test(a.type) ? " Their rank or status you change back yourself in the supervisor panel." : ""}` : "You undo the decision yourself in the supervisor panel.";
-    return [
-      el("div", { class: "list-head" }, el("a", { href: `#appeals/${open ? "open" : "answered"}` }, "All appeals")),
-      el("div", { class: "box app-head" }, el("div", { class: "title" }, el("div", {}, el("h1", {}, a.name), el("p", {}, about(a))), appealTag(a)),
-        facts([P.rank && ["Rank", P.rank], P.station && ["Station", P.station], P.serial && ["Serial number", P.serial], ["Discord", P.discord], ["Sent", time(a.at)], ["Best time", a.best], ["Appeal", a.id]])),
-      el("div", { class: "cols" }, el("div", {},
-        box("The decision", el("div", { class: "record-head" }, tag(a.type, "bad"), a.title && el("b", {}, a.title)), el("p", { class: "meta" }, `${a.date}, by ${a.by.replace(/^The /, "the ")}${a.outcome ? `. ${a.outcome}` : ""}`),
-          a.text && el("p", { class: "record-text" }, a.text), a.file && el("a", { href: `#officer/${a.file}` }, `Open ${a.name}'s file`), a.app && S.hiring && el("a", { href: `#hiring/${a.app}` }, "Open the application")),
-        a.sections.map((s) => box(s.title, el("dl", { class: "answers" }, s.list.map((x) => [el("dt", {}, x.q), el("dd", {}, appealValue(x))])))),
-        el("p", { class: "meta" }, `Signed by ${a.sign} on ${time(a.at)}.`)),
-      el("div", {},
-        box(open ? "Your answer" : "Answer", open ? [el("div", { class: "actions" }, answer("reversed", "Reverse", "Reverse the decision", undo), !a.app && answer("changed", "Change", "Change the decision", "Say what it becomes. You make the change yourself in the supervisor panel."), answer("stays", "Stays", "The decision stays", "Nothing changes.")),
-          el("p", { class: "muted rule" }, `${a.name} gets your answer and the reason on Discord.`)]
-          : [el("p", {}, el("b", {}, APPEAL[a.status][0]), `, ${time(a.answer.at)} by ${a.answer.by}`), el("p", { class: "record-text" }, a.answer.reason), a.answer.todo && el("p", { class: "alert" }, a.answer.todo), !a.answer.told && el("p", { class: "muted" }, `The bot couldn't message ${a.name}. They can read it on the Appeals page.`)]),
-        (open || a.questions.length > 0) && box("Questions", a.questions.map((q) => [el("blockquote", {}, el("b", {}, `To ${q.to}, ${time(q.at)}`), "\n", q.q), q.a ? el("blockquote", {}, el("b", {}, `${q.to}, ${time(q.answered)}`), "\n", q.a) : el("p", { class: "muted" }, "No answer yet.")]),
-          open && el("div", { class: "actions" }, question("person", a.name, "The bot sends it on Discord. The answer appears here."), a.decider && question("decider", a.decider, "The bot sends it on Discord. They only see your question, not the appeal."))),
-        a.earlier.length > 0 && box("Earlier appeals", el("ul", { class: "records" }, a.earlier.map((x) => el("li", { class: "record" }, el("div", { class: "record-head" }, el("b", {}, x.type), x.status === "open" ? tag("Open", "wait") : appealTag(x)), el("p", { class: "meta" }, [x.title, x.id, time(x.at)].filter(Boolean).join(", "))))))))
-    ];
-  }
 
   function appeals(tab) {
     const A = S.appeals;
     if (/^AP-/i.test(tab)) {
       const a = A.list.find((x) => x.id === tab.toUpperCase());
-      return a ? appealPage(a) : [title("Not found", "This appeal is gone."), el("a", { href: "#appeals" }, "All appeals")];
+      return a ? cases.page(a) : [title("Not found", "This appeal is gone."), el("a", { href: "#appeals" }, "All appeals")];
     }
     const open = tab !== "answered", list = A.list.filter((a) => (a.status === "open") === open);
     return [
@@ -752,7 +720,7 @@
       list.length ? el("div", { class: "table-box" }, el("table", { class: "table table-apps" }, el("thead", {}, el("tr", {}, ["From", "About", "Decided by", "Sent", "Status"].map((h) => el("th", {}, h)))),
         el("tbody", {}, list.map((a) => el("tr", { onclick: (e) => { if (!e.target.closest("a") && !String(getSelection())) location.hash = `#appeals/${a.id}`; } },
           el("td", { class: "cell-name" }, el("a", { href: `#appeals/${a.id}` }, a.name), el("small", {}, a.id)),
-          el("td", { "data-label": "About" }, a.type, a.title && el("small", {}, a.title)), el("td", { "data-label": "Decided by" }, a.by), el("td", { "data-label": "Sent" }, time(a.at)), el("td", { "data-label": "Status" }, appealTag(a)))))))
+          el("td", { "data-label": "About" }, a.type, a.title && el("small", {}, a.title)), el("td", { "data-label": "Decided by" }, a.by), el("td", { "data-label": "Sent" }, time(a.at)), el("td", { "data-label": "Status" }, cases.tag(a)))))))
         : box(null, none(open ? "No appeals are waiting." : "Nothing answered yet.")),
     ];
   }

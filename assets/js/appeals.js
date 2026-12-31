@@ -3,9 +3,11 @@
   const main = document.getElementById("appeals"), DEPT = main.dataset.name, OFFICE = main.dataset.office;
   const LOCAL = location.hostname === "localhost" || location.hostname === "127.0.0.1";
   const API = (LOCAL ? "http://localhost:8213" : "https://apply.the213.org") + "/apply";
-  const DRAFT = `appeal-${DEPT}`;
+  const DRAFT = `appeal-${DEPT}`, ANSWERS = `appeal-answers-${DEPT}`;
   let S = null; // what the bot last told us
   let sent = null; // the appeal that was just sent
+  let answered = false; // did they just answer the office?
+  let writing = false; // a new appeal, next to questions that are still open
 
   const el = (tag, props, ...kids) => {
     const e = document.createElement(tag);
@@ -17,10 +19,12 @@
     return e;
   };
 
+  // A form with a file goes to one address for both departments.
   async function call(path, body) {
     let res, out;
     try {
-      res = await fetch(`${API}/${main.dataset.api}/${path}`, { credentials: "include", ...(body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}) });
+      res = body instanceof FormData ? await fetch(`${API}/portal/upload?appeal=1&dept=${DEPT.toLowerCase()}`, { method: "POST", credentials: "include", body })
+        : await fetch(`${API}/${main.dataset.api}/${path}`, { credentials: "include", ...(body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}) });
       out = await res.json();
     } catch {
       throw new Error("Couldn't reach our server. Try again in a few minutes.");
@@ -30,10 +34,63 @@
   }
 
   // What someone typed stays on their own computer until it's sent, so a closed page or a new login doesn't lose it.
-  const draft = {
-    get() { try { return JSON.parse(localStorage.getItem(DRAFT)) || {}; } catch { return {}; } },
-    set(v) { try { v ? localStorage.setItem(DRAFT, JSON.stringify(v)) : localStorage.removeItem(DRAFT); } catch { /* no storage */ } },
-  };
+  const keeper = (key) => ({
+    get() { try { return JSON.parse(localStorage.getItem(key)) || {}; } catch { return {}; } },
+    set(v) { try { v ? localStorage.setItem(key, JSON.stringify(v)) : localStorage.removeItem(key); } catch { /* no storage */ } },
+  });
+  const draft = keeper(DRAFT), answers = keeper(ANSWERS);
+
+  // ---------- what the office needs from them ----------
+
+  function task(t) {
+    const saved = answers.get()[t.key] || {}, statement = t.kind === "Statement", questions = t.type === "round";
+    const problem = el("p", { class: "ap-problem", role: "alert", hidden: true }), button = el("button", { class: "ap-btn", type: "submit" }, questions ? "Send your answers" : "Send it");
+    const area = (name, label, size, max, required) => {
+      const i = el("textarea", { name, class: size, maxlength: max, required });
+      i.value = saved[name] || "";
+      return el("label", { class: "ap-field ap-wide" }, el("span", {}, label), i);
+    };
+    const file = !questions && !statement && el("input", { type: "file", name: "file", accept: ".pdf,.docx,.png,.jpg,.jpeg,.webp", required: t.kind === "Document" });
+    const form = el("form", { class: "ap-memo" },
+      el("dl", {}, el("dt", {}, "From"), el("dd", {}, OFFICE), el("dt", {}, "About"), el("dd", {}, t.about), el("dt", {}, "Subject"), el("dd", {}, t.title)),
+      el("fieldset", {}, el("legend", {}, questions ? (t.questions.length === 1 ? "They have a question" : `They have ${t.questions.length} questions`) : t.title, el("small", {}, questions ? "Take your time. Write as much as you need." : `Send it before the end of ${t.due}.`)),
+        el("div", { class: "ap-two" }, !questions && el("p", { class: "ap-why ap-wide" }, t.why), t.more && el("p", { class: "ap-why ap-wide" }, el("b", {}, "They need a bit more: "), t.more),
+          questions ? t.questions.map((q, n) => area(`a${n}`, q, "", 8000, true)) : statement ? area("text", "Your statement", "long", 30000, true)
+            : [el("label", { class: "ap-field ap-wide" }, el("span", {}, t.kind === "Document" ? "Your file" : "Your file (or a link)"), file, el("small", {}, "PDF, Word (.docx) or a picture, 20 MB at most")),
+              t.kind !== "Document" && el("label", { class: "ap-field ap-wide" }, el("span", {}, "Link (or a file)"), el("input", { type: "url", name: "link", maxlength: 500, placeholder: "https://", value: saved.link || null })),
+              area("text", "Anything you want to say about it? (optional)", "short", 3000, false)])),
+      el("div", { class: "ap-end" }, problem, button, el("p", {}, "You can't change it after you send it. Until then, what you type stays saved on this device.")));
+    form.addEventListener("input", () => answers.set({ ...answers.get(), [t.key]: Object.fromEntries([...form.elements].filter((i) => i.name && i.type !== "file").map((i) => [i.name, i.value])) }));
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      button.disabled = true;
+      problem.hidden = true;
+      try {
+        const get = (name) => form.elements[name]?.value.trim() || "";
+        if (file && !file.files.length && !get("link")) throw new Error("Choose a file, or fill in a link.");
+        if (file && file.files[0]?.size > 20 * 1024 * 1024) throw new Error("That file is too big. 20 MB is the most.");
+        let body = { key: t.key, ...(questions ? { answers: t.questions.map((q, n) => get(`a${n}`)) } : { text: get("text"), link: get("link") }) };
+        if (file && file.files.length) {
+          body = new FormData();
+          body.append("key", t.key);
+          body.append("text", [get("link"), get("text")].filter(Boolean).join("\n"));
+          body.append("file", file.files[0]);
+        }
+        S = await call("appeal-answer", body);
+        const { [t.key]: done, ...rest } = answers.get();
+        answers.set(rest);
+        answered = true;
+        draw();
+        main.querySelector(".ap-done").focus();
+        main.querySelector(".ap-done").scrollIntoView({ block: "center" });
+      } catch (err) {
+        problem.textContent = err.message;
+        problem.hidden = false;
+        button.disabled = false;
+      }
+    });
+    return form;
+  }
 
   // ---------- the form ----------
 
@@ -143,7 +200,7 @@
   // ---------- the page ----------
 
   const login = (text, kind) => el("a", { class: kind, href: `${API}/login?to=${main.dataset.login}` }, text);
-  const RESULT = { open: ["Waiting for an answer", " is-wait"], reversed: ["Reversed", ""], changed: ["Changed", " is-same"], stays: ["Stays", " is-same"] };
+  const RESULT = { open: ["Waiting for an answer", " is-wait"], reversed: ["Reversed", ""], changed: ["Changed", " is-same"], stays: ["Stays", " is-same"], board: ["Back with the Hiring Board", ""], overturned: ["Overturned", ""], again: ["You can apply again now", " is-same"] };
 
   function left() {
     if (S.step === "login") {
@@ -156,20 +213,24 @@
     }
     return [
       el("p", { class: "ap-who" }, el("span", {}, "Logged in as ", el("b", {}, S.me.name || S.me.discord)),
-        el("a", { href: "#", onclick: async (e) => { e.preventDefault(); draft.set(null); await call("do", { action: "logout" }).catch(() => {}); S = { ...S, step: "login" }; sent = null; draw(); } }, "Log out")),
+        el("a", { href: "#", onclick: async (e) => { e.preventDefault(); draft.set(null); answers.set(null); await call("do", { action: "logout" }).catch(() => {}); S = { ...S, step: "login" }; sent = null; draw(); } }, "Log out")),
       sent ? el("div", { class: "ap-done", tabindex: "-1" }, el("h2", {}, "Your appeal has been sent"), el("p", {}, `The ${OFFICE} has it now. Its number is `, el("b", {}, sent.id), "."),
         el("p", {}, sent.copy ? "You'll get a message from the bot on Discord when they have a question or an answer." : "The bot couldn't message you on Discord. Allow direct messages from people in our server, or you'll miss their questions. You can always read the answer here."))
-        : appealForm(),
+        : [answered && el("div", { class: "ap-done", tabindex: "-1" }, el("h2", {}, "Sent"), el("p", {}, `The ${OFFICE} has it now.${S.tasks.length ? " There is more to answer below." : " The bot tells you when there is something else, or an answer."}`)),
+          S.tasks.map(task),
+          !(S.tasks.length || answered) || writing || draft.get().decision ? el("div", { class: S.tasks.length || answered ? "ap-new" : null }, appealForm())
+            : el("p", { class: "ap-new" }, el("button", { class: "ap-add", type: "button", onclick: () => { writing = true; draw(); main.querySelector("#which").scrollIntoView(); } }, "Write a new appeal"))],
     ];
   }
 
   function draw() {
     const days = S.days;
     main.querySelector(".ap-grid").replaceChildren(el("div", {}, left()), el("aside", { class: "ap-side" },
-      el("section", {}, el("h2", {}, "What happens next"), el("ol", {}, el("li", {}, `The ${OFFICE} reads your appeal and the decision.`), el("li", {}, "If they have a question, the bot sends it to you on Discord."), el("li", {}, "You get an answer with a reason. The decision stays, is changed or is reversed."))),
+      el("section", {}, el("h2", {}, "What happens next"), el("ol", {}, el("li", {}, `The ${OFFICE} reads your appeal and the decision.`), el("li", {}, "If they have questions or need something from you, the bot tells you on Discord and you answer it on this page."), el("li", {}, "You get an answer with a reason. The decision stays, is changed or is reversed."))),
       el("section", {}, el("h2", {}, "Good to know"), el("p", {}, `You have ${days} days to appeal, and you can appeal a decision once.`), el("p", {}, "The decision stands until you get an answer."), el("p", {}, "Nobody reviews an appeal about their own decision.")),
       S.appeals?.length > 0 && el("section", {}, el("h2", {}, "Your appeals"), S.appeals.map((a) => el("div", { class: "ap-mine" }, el("p", {}, el("b", {}, a.type), el("br"), [a.title, a.id].filter(Boolean).join(", "), el("br"), `Sent on ${a.at}`),
-        el("span", { class: "ap-tag" + RESULT[a.status][1] }, RESULT[a.status][0]), a.reason && el("p", { class: "ap-reason" }, a.reason))))));
+        a.sent.map((x) => el("p", {}, `${x.what}, ${x.at}`)), a.interviews.map((x) => el("p", {}, el("b", {}, "Interview"), el("br"), x)),
+        el("span", { class: "ap-tag" + (a.waiting ? " is-wait" : RESULT[a.status][1]) }, a.waiting ? "Waiting for you" : RESULT[a.status][0]), a.reason && el("p", { class: "ap-reason" }, a.reason))))));
   }
 
   (async () => {

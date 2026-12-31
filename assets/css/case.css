@@ -1,0 +1,44 @@
+/* One appeal as a case (case.js). The same file on the LAPD and the LAFD site. */
+.case-head .facts { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.case-head .facts div { grid-column: auto; }
+.case-hand { margin: 16px 0 0; }
+.case-tabs button { display: flex; align-items: center; gap: 8px; margin-bottom: -1px; padding: 10px 14px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--muted); font: 600 16px/1.55 var(--font); cursor: pointer; }
+.case-tabs button:hover { color: var(--navy); }
+.case-tabs button[aria-selected=true] { border-color: var(--red); color: var(--navy); }
+.steps, .qa, .log { list-style: none; margin: 0; padding: 0; }
+.steps li { padding: 16px 0; border-top: 1px solid var(--line); }
+.steps li:first-child { padding-top: 0; border-top: 0; }
+.steps li:last-child { padding-bottom: 0; }
+.steps .btn { width: 100%; text-align: left; }
+.steps p { margin: 7px 0 0; font-size: 15px; color: var(--muted); }
+.hold { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line); }
+.hold .muted { margin: 7px 0 0; font-size: 15px; }
+.qa li { padding: 16px 0; border-top: 1px solid var(--line); }
+.qa li:first-child { padding-top: 0; border-top: 0; }
+.qa b { display: block; }
+.qa p { margin: 6px 0 0; max-width: 75ch; white-space: pre-line; overflow-wrap: anywhere; }
+.round { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; margin-bottom: 18px; }
+.round h2 { margin: 0; font-size: 20px; }
+.round small { color: var(--muted); font-size: 15px; }
+.draft { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: start; margin-bottom: 10px; }
+.draft textarea { width: 100%; }
+.got { margin-top: 14px; }
+.got blockquote { white-space: pre-line; overflow-wrap: anywhere; }
+.got blockquote.is-short { max-height: 190px; overflow: hidden; -webkit-mask-image: linear-gradient(#000 60%, transparent); mask-image: linear-gradient(#000 60%, transparent); }
+.got .text { padding: 0; border: 0; background: none; color: #1d5fa8; font: inherit; text-decoration: underline; cursor: pointer; }
+.file { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-top: 6px; padding: 11px 14px; border: 1px solid var(--line); overflow-wrap: anywhere; }
+.file small { color: var(--muted); }
+.log { font-size: 15px; }
+.log li { padding: 9px 0; border-top: 1px solid var(--line); }
+.log li:first-child { padding-top: 0; border-top: 0; }
+.log small, .cols blockquote small { display: block; color: var(--muted); font-size: 14px; }
+.check { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 12px; cursor: pointer; }
+.check input { flex: none; width: 18px; height: 18px; margin: 3px 0 0; accent-color: var(--navy); }
+.report .label { margin: 0 0 10px; font-weight: 600; }
+.boardview { border-left: 4px solid var(--navy); }
+.boardview details { padding: 10px 0; border-top: 1px solid var(--line); }
+.boardview summary { font-weight: 600; cursor: pointer; }
+.boardview details[open] summary { margin-bottom: 12px; }
+.boardview .qa + .qa { padding-top: 16px; border-top: 1px solid var(--line); }
+.written + .written { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line); }
+@media (max-width: 560px) { .draft { grid-template-columns: minmax(0, 1fr); } .draft .btn { justify-self: start; } }

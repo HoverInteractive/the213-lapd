@@ -84,3 +84,8 @@
 a.ap-btn, a.ap-btn:hover { color: #fff; }
 .ap-memo:empty { display: none; }
 .ap-memo dd, .ap-list span { overflow-wrap: anywhere; }
+.ap-who + .ap-memo, .ap-done + .ap-memo { margin-top: 0; }
+.ap-done:has(+ .ap-memo) { margin-bottom: 32px; }
+.ap-why { margin: 0 0 20px; white-space: pre-line; overflow-wrap: anywhere; }
+.ap-field input[type=file] { height: auto; padding: 11px 14px; }
+.ap-new { margin: 40px 0 0; }
