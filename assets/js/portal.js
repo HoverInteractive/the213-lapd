@@ -134,6 +134,7 @@
     const card = (heading, ...kids) => main.replaceChildren(el("section", { class: "gate" }, el("h1", {}, heading), ...kids));
     const other = () => el("p", { class: "gate-other" }, `Logged in as ${S.me.discord}. `, loginLink("Use another account"));
 
+    if (window.Station) return card("No access", el("p", {}, S.reason || "This officer has no access to the officer portal."));
     if (S.step === "login") {
       return card("Officer login", el("p", {}, failed ? "The Discord login didn't work. Try again." : "Your file, documents, the roster, internal positions and leave. For LAPD officers only."),
         loginLink("Log in with Discord", "btn btn-discord"));
@@ -168,11 +169,24 @@
     card: () => "New ID card issued",
   };
 
+  // What only the game knows, for supervisors: it comes in a moment later
+  function nowInGame(o) {
+    const spots = ["In the city", "ID card", "Locker"].map((k) => [k, el("span", { class: "muted" }, "…")]);
+    call(`officer-now?cid=${o.cid}`).catch(() => ({})).then(({ about: a }) => {
+      const say = a ? [a.online ? "Yes" : "No",
+        a.waiting ? "Waits until they are in the city" : a.holder === o.name ? "With them" : a.holder === "In a vehicle" || a.holder === "On the ground" || a.holder === "Put away" ? a.holder : a.holder ? `With ${a.holder}` : "Not seen since the last restart",
+        { free: "None yet, there is a free one", full: "None, the station is full", none: "No lockers at this station" }[a.locker] || (a.locker ? `Number ${a.locker}` : "Unknown")] : null;
+      if (!say) return spots.forEach(([, e]) => e.closest("dl > div")?.remove()); // that server does not tell
+      spots.forEach(([, e], i) => { e.textContent = say[i]; e.className = ""; });
+    });
+    return spots;
+  }
+
   function person(o) {
     return el("div", { class: "person" }, photo(o.cid, o.name),
       el("div", {}, el("h1", {}, o.name), el("p", { class: "person-rank" }, o.rankLabel, " ", stateTag(o)),
         facts([["Serial number", o.serial], ["Badge number", o.badge], ["Hired", o.hired], ["Station", o.station], ["Assignments", o.assignments.join(", ")],
-          o.manage && ["Discord", o.discord ? o.discord.name : "No portal access"], o.manage && ["Last in the city", o.lastPlayed || "Unknown"]])));
+          o.manage && ["Discord", o.discord ? o.discord.name : "No portal access"], o.manage && ["Last in the city", o.lastPlayed || "Unknown"], ...(o.manage ? nowInGame(o) : [])])));
   }
 
   function recordItem(r, o, own) {
@@ -765,7 +779,8 @@
   // ---------- drawing ----------
 
   function draw() {
-    who.replaceChildren(...(S.step === "login" ? [] : [S.file && photo(S.file.cid), el("span", {}, S.me.name), el("button", { class: "link", type: "button", onclick: () => act({ action: "logout" }) }, "Log out")].filter(Boolean)));
+    if (window.Station && S.documents) S.documents.write = false; // no files from a computer in the station
+    who.replaceChildren(...(S.step === "login" ? [] : [S.file && photo(S.file.cid), el("span", {}, S.me.name), el("button", { class: "link no-station", type: "button", onclick: () => act({ action: "logout" }) }, "Log out")].filter(Boolean)));
     if (S.step !== "in") return gate();
 
     const [page, ...rest] = decodeURIComponent(location.hash.slice(1)).split("/");
